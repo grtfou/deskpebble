@@ -139,3 +139,27 @@ test("an empty editor is an empty note", () => {
   assert.equal(toMarkdown(root()), "");
   assert.deepEqual(linesFromDom(root(el("div", {}, el("br")))), [[]]);
 });
+
+// ---- typing and the link box
+
+test("bare URLs in typed text", async () => {
+  const { findBareUrls } = await import("../src/shared/markdown.ts");
+  assert.deepEqual(findBareUrls("看 https://a.tw/x。然後 http://b.com, 好"), [
+    { start: 2, end: 16 },
+    { start: 20, end: 32 },
+  ]);
+  assert.deepEqual(findBareUrls("https:// 不算"), []);
+});
+
+test("the link box accepts addresses without a scheme", async () => {
+  const { linkFromInput } = await import("../src/shared/markdown.ts");
+  assert.equal(linkFromInput(" example.com/a "), "https://example.com/a");
+  assert.equal(linkFromInput("http://x.tw"), "http://x.tw");
+  assert.equal(linkFromInput("me@example.com"), "mailto:me@example.com");
+  assert.equal(linkFromInput("mailto:me@example.com"), "mailto:me@example.com");
+  assert.equal(linkFromInput("localhost:3000"), "https://localhost:3000");
+  assert.equal(linkFromInput("javascript:alert(1)"), null);
+  assert.equal(linkFromInput("file:///etc/passwd"), null);
+  assert.equal(linkFromInput("has space.com"), null);
+  assert.equal(linkFromInput(""), null);
+});

@@ -86,16 +86,35 @@ function matchLink(src: string, start: number): { text: string; href: string; en
   return href && text ? { text, href, end: close + 1 } : null;
 }
 
+/** Where bare `http(s)://` URLs are in plain text (end is exclusive). */
+export function findBareUrls(text: string): { start: number; end: number }[] {
+  const found: { start: number; end: number }[] = [];
+  for (const m of text.matchAll(BARE_URL)) {
+    const url = m[0].replace(TRAILING, "");
+    if (safeHref(url)) found.push({ start: m.index!, end: m.index! + url.length });
+  }
+  return found;
+}
+
+/** What the user typed in the link box as a link, or null: a scheme is
+ *  added when missing ("example.com" → "https://example.com"). */
+export function linkFromInput(input: string): string | null {
+  const s = input.trim();
+  if (!s) return null;
+  if (/^(https?|mailto):/i.test(s)) return safeHref(s);
+  // Other schemes are refused; "localhost:3000" is a host, not a scheme.
+  if (/^[a-z][a-z0-9+.-]*:(\/\/|[^\d])/i.test(s)) return null;
+  if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(s)) return safeHref(`mailto:${s}`);
+  return safeHref(`https://${s}`);
+}
+
 /** Plain text, with bare URLs turned into links. */
 function pushText(out: Line, text: string, bold: boolean): void {
   let last = 0;
-  for (const m of text.matchAll(BARE_URL)) {
-    const url = m[0].replace(TRAILING, "");
-    if (!safeHref(url)) continue;
-    const at = m.index!;
-    if (at > last) out.push({ text: text.slice(last, at), bold, href: null });
-    out.push({ text: url, bold, href: url });
-    last = at + url.length;
+  for (const { start, end } of findBareUrls(text)) {
+    if (start > last) out.push({ text: text.slice(last, start), bold, href: null });
+    out.push({ text: text.slice(start, end), bold, href: text.slice(start, end) });
+    last = end;
   }
   if (last < text.length) out.push({ text: text.slice(last), bold, href: null });
 }

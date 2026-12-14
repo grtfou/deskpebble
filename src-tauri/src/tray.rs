@@ -10,31 +10,57 @@ use crate::window_manager;
 /// Opacity steps offered in the menu, in percent.
 const OPACITY_STEPS: [u32; 6] = [100, 90, 80, 70, 60, 50];
 
+/// Which background an opacity submenu sets.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Opacity {
+    Calendar,
+    Notes,
+}
+
+impl Opacity {
+    fn id_prefix(self) -> &'static str {
+        match self {
+            Opacity::Calendar => "tray:cal-opacity:",
+            Opacity::Notes => "tray:note-opacity:",
+        }
+    }
+}
+
+type Steps = Vec<(u32, CheckMenuItem<Wry>)>;
+
 /// Items whose check marks follow the settings.
 struct TrayMenu {
     lock: CheckMenuItem<Wry>,
-    calendar_opacity: Vec<(u32, CheckMenuItem<Wry>)>,
+    calendar_opacity: Steps,
+    note_opacity: Steps,
+}
+
+/// "日曆背景不透明度 ▸ 100%（不透明） 90% … 50%"
+fn opacity_menu(app: &AppHandle, which: Opacity, label: &str, current: f64) -> tauri::Result<(Submenu<Wry>, Steps)> {
+    let steps = OPACITY_STEPS
+        .iter()
+        .map(|&p| {
+            let text = if p == 100 { "100%（不透明）".to_string() } else { format!("{p}%") };
+            let id = format!("{}{p}", which.id_prefix());
+            Ok((p, CheckMenuItem::with_id(app, id, text, true, percent(current) == p, None::<&str>)?))
+        })
+        .collect::<tauri::Result<Steps>>()?;
+    let items: Vec<&dyn IsMenuItem<Wry>> = steps.iter().map(|(_, item)| item as &dyn IsMenuItem<Wry>).collect();
+    let menu = Submenu::with_items(app, label, true, &items)?;
+    Ok((menu, steps))
 }
 
 /// Menu bar (macOS) / notification area (Windows) icon and menu.
 /// Menu clicks arrive in `on_menu_event`.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
-    let (locked, calendar_opacity) = {
+    let (locked, calendar_opacity, note_opacity) = {
         let state = app.state::<AppState>();
         let settings = state.settings.lock().unwrap();
-        (settings.locked, settings.calendar.opacity)
+        (settings.locked, settings.calendar.opacity, settings.note_opacity)
     };
     let lock = CheckMenuItem::with_id(app, "tray:lock", "鎖定位置", true, locked, None::<&str>)?;
-    let steps = OPACITY_STEPS
-        .iter()
-        .map(|&p| {
-            let label = if p == 100 { "100%（不透明）".to_string() } else { format!("{p}%") };
-            let checked = percent(calendar_opacity) == p;
-            Ok((p, CheckMenuItem::with_id(app, format!("tray:cal-opacity:{p}"), label, true, checked, None::<&str>)?))
-        })
-        .collect::<tauri::Result<Vec<_>>>()?;
-    let step_items: Vec<&dyn IsMenuItem<Wry>> = steps.iter().map(|(_, item)| item as &dyn IsMenuItem<Wry>).collect();
-    let calendar_menu = Submenu::with_id_and_items(app, "tray:cal-opacity", "日曆背景不透明度", true, &step_items)?;
+    let (calendar_menu, calendar_steps) = opacity_menu(app, Opacity::Calendar, "日曆背景不透明度", calendar_opacity)?;
+    let (note_menu, note_steps) = opacity_menu(app, Opacity::Notes, "便條背景不透明度", note_opacity)?;
     let menu = Menu::with_items(
         app,
         &[
@@ -42,11 +68,12 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::separator(app)?,
             &lock,
             &calendar_menu,
+            &note_menu,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "tray:quit", "結束 DeskPebble", true, None::<&str>)?,
         ],
     )?;
-    app.manage(TrayMenu { lock, calendar_opacity: steps });
+    app.manage(TrayMenu { lock, calendar_opacity: calendar_steps, note_opacity: note_steps });
 
     let mut builder =
         TrayIconBuilder::with_id("main").tooltip("DeskPebble").menu(&menu).show_menu_on_left_click(true);
@@ -74,9 +101,11 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
             window_manager::set_locked(app, !locked);
         }
         "tray:quit" => quit(app),
-        other if other.starts_with("tray:cal-opacity:") => {
-            if let Ok(p) = other["tray:cal-opacity:".len()..].parse::<u32>() {
-                window_manager::set_calendar_opacity(app, f64::from(p) / 100.0);
+        other if other.starts_with("tray:") => {
+            for which in [Opacity::Calendar, Opacity::Notes] {
+                if let Some(Ok(p)) = other.strip_prefix(which.id_prefix()).map(str::parse::<u32>) {
+                    window_manager::set_opacity(app, which, f64::from(p) / 100.0);
+                }
             }
         }
         other if other.starts_with("note:") => crate::commands::on_note_menu(app, other),
@@ -91,9 +120,10 @@ pub fn show_locked(app: &AppHandle, locked: bool) {
 }
 
 /// Exactly one opacity step is checked: the current one.
-pub fn show_calendar_opacity(app: &AppHandle, opacity: f64) {
+pub fn show_opacity(app: &AppHandle, which: Opacity, opacity: f64) {
     if let Some(menu) = app.try_state::<TrayMenu>() {
-        for (p, item) in &menu.calendar_opacity {
+        let steps = if which == Opacity::Calendar { &menu.calendar_opacity } else { &menu.note_opacity };
+        for (p, item) in steps {
             let _ = item.set_checked(*p == percent(opacity));
         }
     }

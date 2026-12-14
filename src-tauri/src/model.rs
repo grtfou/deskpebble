@@ -138,6 +138,13 @@ pub fn is_note_color(color: &str) -> bool {
     NOTE_COLORS.contains(&color)
 }
 
+/// The links a note may open: http, https and mailto, without spaces.
+pub fn is_safe_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    let rest = ["https://", "http://", "mailto:"].iter().find_map(|p| lower.strip_prefix(p));
+    matches!(rest, Some(r) if !r.is_empty()) && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct NotesFile {
     #[serde(default)]
@@ -244,6 +251,18 @@ fn iso_from_unix(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_safe_links_open() {
+        assert!(is_safe_link("https://example.com/a?b=1"));
+        assert!(is_safe_link("HTTP://EXAMPLE.COM"));
+        assert!(is_safe_link("mailto:me@example.com"));
+        assert!(!is_safe_link("https://"));
+        assert!(!is_safe_link("javascript:alert(1)"));
+        assert!(!is_safe_link("file:///etc/passwd"));
+        assert!(!is_safe_link("https://a b.com"));
+        assert!(!is_safe_link("https://a.com/\nx"));
+    }
 
     #[test]
     fn dates() {

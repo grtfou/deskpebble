@@ -18,6 +18,7 @@ fn main() {
         // copies never write the same files.
         .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::report_error,
             commands::get_settings,
@@ -27,7 +28,7 @@ fn main() {
             commands::delete_event,
             commands::get_note,
             commands::save_note_content,
-            commands::set_note_color,
+            commands::open_link,
             commands::create_note,
             commands::show_note_menu,
             commands::open_editor,

@@ -1,15 +1,50 @@
+/* Paper colours: --paper is the background (its opacity is --bg-alpha),
+   --ink the text. Charcoal paper has white text. */
 .note {
   --bg-alpha: 1;
-  background: rgba(255, 247, 177, var(--bg-alpha));
-  color: #2b2b2b;
+  --paper: 255, 247, 177;
+  --ink: #2b2b2b;
+  --link: #1a5fb4;
+  --hint: rgba(0, 0, 0, 0.35);
+  background: rgba(var(--paper), var(--bg-alpha));
+  color: var(--ink);
   padding: 16px 12px 12px;
+}
+
+.note[data-color="green"] {
+  --paper: 214, 240, 196;
+}
+.note[data-color="pink"] {
+  --paper: 255, 214, 226;
+}
+.note[data-color="purple"] {
+  --paper: 228, 215, 250;
+}
+.note[data-color="blue"] {
+  --paper: 207, 230, 255;
+}
+.note[data-color="orange"] {
+  --paper: 255, 222, 186;
+}
+.note[data-color="gray"] {
+  --paper: 226, 226, 226;
+}
+.note[data-color="charcoal"] {
+  --paper: 56, 56, 58;
+  --ink: #f2f2f2;
+  --link: #8cc4ff;
+  --hint: rgba(255, 255, 255, 0.4);
 }
 
 body.unlocked .note.panel {
   outline-color: rgba(0, 0, 0, 0.35);
 }
 
-.note .frame-resize {
+body.unlocked .note.panel[data-color="charcoal"] {
+  outline-color: rgba(255, 255, 255, 0.55);
+}
+
+.note:not([data-color="charcoal"]) .frame-resize {
   filter: invert(1);
 }
 
@@ -26,12 +61,57 @@ body.unlocked .note.panel {
 }
 
 .note-body a {
-  color: #1a5fb4;
+  color: var(--link);
   cursor: pointer;
 }
 
 .note-body:empty::before {
   content: attr(data-placeholder);
-  color: rgba(0, 0, 0, 0.35);
+  color: var(--hint);
   pointer-events: none;
+}
+
+/* The link box (Cmd/Ctrl+K): a bar along the bottom of the note. */
+.link-box {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  z-index: 2;
+}
+
+.link-box[hidden] {
+  display: none;
+}
+
+.link-box input {
+  flex: 1;
+  min-width: 0;
+  font: 12px/1.3 var(--font);
+  color: #222;
+  padding: 3px 5px;
+  border: 1px solid #c8c8c8;
+  border-radius: 4px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.link-box input.invalid {
+  border-color: #c0392b;
+  outline: 1px solid #c0392b;
+}
+
+.link-box button {
+  font: 12px var(--font);
+  padding: 2px 6px;
+  border: 1px solid #c8c8c8;
+  border-radius: 4px;
+  background: #fff;
+  color: #222;
 }

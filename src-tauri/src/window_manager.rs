@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWi
 
 use crate::model::{self, Geometry, Note, MIN_WINDOW_SIZE, NOTE_SIZE};
 use crate::state::AppState;
+use crate::tray::Opacity;
 
 pub const CALENDAR: &str = "calendar";
 
@@ -96,13 +97,21 @@ pub fn set_locked(app: &AppHandle, locked: bool) {
     crate::tray::show_locked(app, locked);
 }
 
-/// Background opacity of the calendar (0.5 to 1.0).
-pub fn set_calendar_opacity(app: &AppHandle, opacity: f64) {
+/// Background opacity (0.5 to 1.0) of the calendar or of every note.
+pub fn set_opacity(app: &AppHandle, which: Opacity, opacity: f64) {
     let opacity = opacity.clamp(0.5, 1.0);
     let state = app.state::<AppState>();
-    state.update(&state.settings, |s| s.calendar.opacity = opacity);
-    let _ = app.emit_to(CALENDAR, "calendar-opacity", opacity);
-    crate::tray::show_calendar_opacity(app, opacity);
+    match which {
+        Opacity::Calendar => {
+            state.update(&state.settings, |s| s.calendar.opacity = opacity);
+            let _ = app.emit_to(CALENDAR, "calendar-opacity", opacity);
+        }
+        Opacity::Notes => {
+            state.update(&state.settings, |s| s.note_opacity = opacity);
+            let _ = app.emit("note-opacity", opacity);
+        }
+    }
+    crate::tray::show_opacity(app, which, opacity);
 }
 
 /// A borderless, transparent window pinned to the desktop layer.

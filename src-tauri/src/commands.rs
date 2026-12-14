@@ -1,7 +1,7 @@
 //! Commands the pages call with `invoke`.
 
 use serde::Serialize;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::model::{self, Event, EventInput, Settings};
@@ -151,18 +151,29 @@ pub fn save_note_content(state: State<AppState>, id: String, content: String) ->
     })
 }
 
+/// Opens a link of a note in the default browser (or mail app).
 #[tauri::command]
-pub fn set_note_color(app: AppHandle, state: State<AppState>, id: String, color: String) -> Result<()> {
-    if !model::is_note_color(&color) {
+pub fn open_link(app: AppHandle, url: String) -> Result<()> {
+    use tauri_plugin_opener::OpenerExt;
+    if !model::is_safe_link(&url) {
+        return Err(format!("不開啟這種連結：{url}"));
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Sets a note's paper colour (from the note menu).
+fn set_note_color(app: &AppHandle, id: &str, color: &str) -> Result<()> {
+    if !model::is_note_color(color) {
         return Err(format!("沒有這個紙色：{color}"));
     }
+    let state = app.state::<AppState>();
     state.update(&state.notes, |file| {
         let note = file.notes.iter_mut().find(|n| n.id == id).ok_or("找不到這張便條")?;
-        note.color = color.clone();
+        note.color = color.to_string();
         note.updated_at = model::now_iso();
         Ok::<(), String>(())
     })?;
-    let _ = app.emit_to(window_manager::note_label(&id), "note-color", color);
+    let _ = app.emit_to(window_manager::note_label(id), "note-color", color);
     Ok(())
 }
 
@@ -174,24 +185,63 @@ pub async fn create_note(app: AppHandle) -> Result<()> {
 }
 
 /// The note's right-click menu (native).
+/// `in_link`: the caret or selection is in a link, so "remove link" is
+/// offered.
 #[tauri::command]
-pub fn show_note_menu(app: AppHandle, window: WebviewWindow, id: String) -> Result<()> {
+pub fn show_note_menu(app: AppHandle, window: WebviewWindow, id: String, in_link: bool) -> Result<()> {
+    let color = {
+        let state = app.state::<AppState>();
+        let notes = state.notes.lock().unwrap();
+        notes.notes.iter().find(|n| n.id == id).map(|n| n.color.clone()).unwrap_or_default()
+    };
     let menu = (|| {
-        Menu::with_items(
+        let colors = model::NOTE_COLORS
+            .iter()
+            .zip(COLOR_NAMES)
+            .map(|(c, name)| CheckMenuItem::with_id(&app, format!("note:color:{id}:{c}"), name, true, *c == color, None::<&str>))
+            .collect::<tauri::Result<Vec<_>>>()?;
+        let color_items: Vec<&dyn IsMenuItem<_>> = colors.iter().map(|c| c as &dyn IsMenuItem<_>).collect();
+        let menu = Menu::with_items(
             &app,
             &[
-                &MenuItem::with_id(&app, "note:new", "新增便條", true, None::<&str>)?,
-                &PredefinedMenuItem::separator(&app)?,
-                &MenuItem::with_id(&app, format!("note:delete:{id}"), "刪除便條…", true, None::<&str>)?,
+                &MenuItem::with_id(&app, format!("note:bold:{id}"), "粗體", true, Some("CmdOrCtrl+B"))?,
+                &MenuItem::with_id(&app, format!("note:link:{id}"), "設定連結…", true, Some("CmdOrCtrl+K"))?,
             ],
-        )
+        )?;
+        if in_link {
+            menu.append(&MenuItem::with_id(&app, format!("note:unlink:{id}"), "移除連結", true, None::<&str>)?)?;
+        }
+        menu.append_items(&[
+            &PredefinedMenuItem::separator(&app)?,
+            &Submenu::with_items(&app, "紙張顏色", true, &color_items)?,
+            &PredefinedMenuItem::separator(&app)?,
+            &MenuItem::with_id(&app, "note:new", "新增便條", true, None::<&str>)?,
+            &MenuItem::with_id(&app, format!("note:delete:{id}"), "刪除便條…", true, None::<&str>)?,
+        ])?;
+        Ok::<_, tauri::Error>(menu)
     })()
     .map_err(|e| e.to_string())?;
     window.popup_menu(&menu).map_err(|e| e.to_string())
 }
 
+/// Menu names of `model::NOTE_COLORS`, in the same order.
+const COLOR_NAMES: [&str; 8] = ["黃", "綠", "粉紅", "紫", "藍", "橘", "灰", "深灰"];
+
 /// Handles the items of the note menu (see `show_note_menu`).
 pub fn on_note_menu(app: &AppHandle, id: &str) {
+    // Formatting is done by the page, on its own selection.
+    for command in ["bold", "link", "unlink"] {
+        if let Some(note_id) = id.strip_prefix(&format!("note:{command}:")) {
+            let _ = app.emit_to(window_manager::note_label(note_id), "note-command", command);
+            return;
+        }
+    }
+    if let Some((note_id, color)) = id.strip_prefix("note:color:").and_then(|rest| rest.split_once(':')) {
+        if let Err(err) = set_note_color(app, note_id, color) {
+            eprintln!("DeskPebble: {err}");
+        }
+        return;
+    }
     if id == "note:new" {
         let app = app.clone();
         std::thread::spawn(move || {
