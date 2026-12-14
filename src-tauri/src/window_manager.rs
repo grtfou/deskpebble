@@ -71,6 +71,48 @@ fn rescue_off_screen(app: &AppHandle) -> Vec<(String, Geometry)> {
     changed
 }
 
+/// Set when DeskPebble quits, so its windows closing is expected.
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+pub fn set_quitting() {
+    QUITTING.store(true, Ordering::SeqCst);
+}
+
+/// A desk window destroyed without being deleted or quitting is built
+/// again. On Windows this happens when Explorer restarts: the desktop
+/// window that owns our windows (see desktop/win.rs) takes them along.
+fn rebuild_later(app: &AppHandle, label: String) {
+    if QUITTING.load(Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Give Explorer time to bring the desktop back first.
+        std::thread::sleep(Duration::from_secs(2));
+        if QUITTING.load(Ordering::SeqCst) || app.get_webview_window(&label).is_some() {
+            return;
+        }
+        let state = app.state::<AppState>();
+        let locked = state.settings.lock().unwrap().locked;
+        let geometry = if label == CALENDAR {
+            Some(state.settings.lock().unwrap().calendar.geometry)
+        } else {
+            let id = note_id(&label).unwrap_or_default();
+            // A deleted note is gone from the data: nothing to rebuild.
+            state.notes.lock().unwrap().notes.iter().find(|n| n.id == id).map(|n| n.geometry)
+        };
+        let Some(geometry) = geometry else { return };
+        let page = if label == CALENDAR { "calendar/index.html" } else { "note/index.html" };
+        match create_desk_window(&app, &label, page, geometry, locked) {
+            Ok(window) if is_hidden() => {
+                let _ = window.hide();
+            }
+            Ok(_) => {}
+            Err(err) => eprintln!("DeskPebble: cannot rebuild {label}: {err}"),
+        }
+    });
+}
+
 /// "Hide all" from the tray. Not saved: a restart shows everything.
 static HIDDEN: AtomicBool = AtomicBool::new(false);
 
@@ -222,6 +264,7 @@ fn create_desk_window(
                 crate::desktop::set_low_memory(&window, !focused);
             }
         }
+        tauri::WindowEvent::Destroyed => rebuild_later(&handle, name.clone()),
         _ => {}
     });
 

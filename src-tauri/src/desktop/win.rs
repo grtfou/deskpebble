@@ -39,13 +39,20 @@ pub fn pin_to_desktop(window: &WebviewWindow) {
         return;
     };
     let raw = hwnd.0 as isize;
+    // `--spike-no-desktop-owner`: skip the owner, to compare. An owner in
+    // another process (Explorer) ties the two programs' input together,
+    // and when Explorer restarts it takes our windows along (they are then
+    // rebuilt, see `window_manager::rebuild_later`).
+    let use_owner = !crate::window_manager::has_flag("--spike-no-desktop-owner");
     let _ = window.run_on_main_thread(move || {
         let hwnd = HWND(raw as _);
         // SAFETY: `hwnd` is the live window Tauri just built, and this
         // runs on the thread that owns it.
         unsafe {
             set_tool_window(hwnd);
-            if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
+            if !use_owner {
+                // Win+D is then handled by `watch_show_desktop` alone.
+            } else if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
                 if !progman.is_invalid() {
                     SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
                 }

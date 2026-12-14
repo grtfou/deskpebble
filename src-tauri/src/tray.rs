@@ -167,6 +167,7 @@ fn percent(opacity: f64) -> u32 {
 /// Asks the notes to save what was typed in the last half second, gives
 /// them up to 0.3 s, then quits.
 fn quit(app: &AppHandle) {
+    window_manager::set_quitting();
     let _ = app.emit("flush", ());
     let app = app.clone();
     std::thread::spawn(move || {

@@ -69,6 +69,7 @@ npm run tauri build -- --bundles nsis
   - 便條和日曆沒在使用時，會請 WebView2 降低記憶體用量。想比較差異，可以加上 `--spike-normal-memory` 重開，再量一次。
 - **除錯用參數**：
   - `--spike-normal-level`：不套用桌面層設定（工具視窗樣式、桌面擁有者），用來判斷問題是不是桌面層造成的。
+  - `--spike-no-desktop-owner`：保留工具視窗樣式，但不把擁有者設成桌面視窗；Win+D 只靠「桌面變成前景時顯示回來」的備案處理。
   - `--spike-debug`：在視窗上顯示滑鼠事件。
 
 ## 5. 檔案位置
@@ -87,6 +88,8 @@ npm run tauri build -- --bundles nsis
 2. 附錄 B 每一項的結果，特別是：
    - 按 Win+D 和工作列最右邊的「顯示桌面」之後，日曆和便條還在不在；
    - 工作列和 Alt+Tab 裡有沒有出現 DeskPebble 的視窗；
-   - 縮放比例 100%／125%／150% 時，位置和大小是否正確。
+   - 縮放比例 100%／125%／150% 時，位置和大小是否正確；
+   - 重新啟動「Windows 檔案總管」（工作管理員 → Windows 檔案總管 → 重新啟動）後，約 2 秒內日曆和便條會不會自己回來；
+   - 如果 Win+D 有問題，或檔案總管卡住時 DeskPebble 也跟著卡住，改用 `--spike-no-desktop-owner` 再試一次，比較兩種做法。
 3. `measure-mem.ps1` 的輸出（有加和沒加 `--spike-normal-memory` 各一次）。
 4. 錯誤紀錄檔的內容（如果有的話）。
