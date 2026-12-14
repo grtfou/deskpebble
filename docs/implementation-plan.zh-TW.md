@@ -1,7 +1,9 @@
 # DeskPebble 實作計畫書
 
+[English](implementation-plan.md) | 繁體中文
+
 > 版本：v1（2026-12-14）
-> 狀態：已確認。第 0～2 階段已完成（2026-12-14）；第 3、4 階段實作完成，等待實機確認與 24 小時觀察；第 5 階段程式碼已寫好，等待在 Win10 上編譯與實測（步驟見 `docs/windows-build.md`）；全面程式碼審查見附錄 I；入門教學在 `docs/guide/`。
+> 狀態：已確認。第 0～2 階段已完成（2026-12-14）；第 3、4 階段實作完成，等待實機確認與 24 小時觀察；第 5 階段程式碼已寫好，等待在 Win10 上編譯與實測（步驟見 `docs/windows-build.zh-TW.md`）；全面程式碼審查見附錄 I；入門教學在 `docs/guide/`。
 
 DeskPebble 是常駐在桌面的小工具，只做兩件事：**桌面月曆**和**便條紙**。兩者都可以拖曳到想要的位置，確定後鎖定。整體以「低資源」為優先。
 
@@ -106,9 +108,11 @@ DeskPebble 主程式（Rust）：資料讀寫、系統匣、視窗管理、平�
 ```
 deskpebble/
 ├─ README.md                     專案介紹與文件目錄
+├─ CLAUDE.md、doc/               給 AI 代理的指示、專案概要與交接
 ├─ docs/implementation-plan.md
 ├─ docs/windows-build.md         Win10 編譯與測試步驟（第 5 階段）
 ├─ docs/guide/                   給一般使用者的入門教學：使用說明、Mac 編譯、Win10 編譯
+│                                （每份文件都有英文版 name.md 和繁體中文版 name.zh-TW.md）
 ├─ package.json / vite.config.ts / tsconfig.json
 ├─ src/                          前端（TypeScript，無框架）
 │  ├─ shared/                    共用：api.ts（包裝 invoke）、theme.css、
@@ -499,7 +503,7 @@ deskpebble/
 ## 10. 需要你配合的事項
 
 1. **第 0 階段開始前**：同意我在專案裡安裝前端套件（npm）和 Tauri CLI。（已同意，2026-12-14）
-2. **Win10 工作機的編譯環境**（第 5 階段）：需要安裝 Node.js、Rust（rustup）、Visual Studio Build Tools（C++ 桌面開發）。WebView2 Runtime 在 Win10 上通常已經有。安裝與編譯步驟見 `docs/windows-build.md`。
+2. **Win10 工作機的編譯環境**（第 5 階段）：需要安裝 Node.js、Rust（rustup）、Visual Studio Build Tools（C++ 桌面開發）。WebView2 Runtime 在 Win10 上通常已經有。安裝與編譯步驟見 `docs/windows-build.zh-TW.md`。
 3. **Win10 實測**：照附錄 B 逐項測試、執行量測腳本，然後回報結果（截圖或文字都可以）。
 
 ---

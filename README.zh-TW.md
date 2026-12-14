@@ -1,5 +1,7 @@
 # DeskPebble
 
+[English](README.md) | 繁體中文
+
 DeskPebble 是放在電腦桌面上的小工具，只做兩件事：
 
 - **月曆**：看日期，也可以在某一天記下要做的事（叫做「事件」）。
@@ -16,11 +18,11 @@ DeskPebble 是放在電腦桌面上的小工具，只做兩件事：
 
 | 我想要… | 請看 |
 |---|---|
-| 學會怎麼用 DeskPebble | [使用說明](docs/guide/using.md) |
-| 在 Mac 上自己做出 DeskPebble | [在 Mac 上編譯](docs/guide/build-mac.md) |
-| 在 Windows 10 上自己做出 DeskPebble | [在 Windows 10 上編譯](docs/guide/build-windows.md) |
-| 在 Windows 10 上做完整測試、回報結果 | [Windows 測試清單](docs/windows-build.md) |
-| 了解程式是怎麼設計的 | [實作計畫書](docs/implementation-plan.md) |
+| 學會怎麼用 DeskPebble | [使用說明](docs/guide/using.zh-TW.md) |
+| 在 Mac 上自己做出 DeskPebble | [在 Mac 上編譯](docs/guide/build-mac.zh-TW.md) |
+| 在 Windows 10 上自己做出 DeskPebble | [在 Windows 10 上編譯](docs/guide/build-windows.zh-TW.md) |
+| 在 Windows 10 上做完整測試、回報結果 | [Windows 測試清單](docs/windows-build.zh-TW.md) |
+| 了解程式是怎麼設計的 | [實作計畫書](docs/implementation-plan.zh-TW.md) |
 
 「編譯」的意思是：把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。DeskPebble 沒有現成的安裝檔可以下載，要照上面的教學自己編譯。
 

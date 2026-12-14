@@ -1,5 +1,7 @@
 # 在 Mac 上編譯 DeskPebble
 
+[English](build-mac.md) | 繁體中文
+
 這份教學會一步一步帶你在 Mac 上做出 DeskPebble。
 
 「編譯」就是把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。照著做，最後你會得到一個 **DeskPebble.app**，可以放進「應用程式」資料夾裡使用。
@@ -261,7 +263,7 @@ npm run tauri build -- --bundles app
 
 螢幕左上角出現深色的月曆，螢幕最上面的選單列右邊出現 DeskPebble 的小圖示，就成功了！🎉
 
-接下來，請看[使用說明](using.md)，學怎麼用 DeskPebble。
+接下來，請看[使用說明](using.zh-TW.md)，學怎麼用 DeskPebble。
 
 > **小提醒**：如果「應用程式」裡已經有舊的 DeskPebble，請先把舊的關掉（點選單列的小圖示 →「結束 DeskPebble」），再拖進去，按「**取代**」。你的事件和便條不會不見，因為它們存在另一個地方。
 

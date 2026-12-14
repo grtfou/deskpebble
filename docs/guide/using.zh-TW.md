@@ -1,8 +1,10 @@
 # DeskPebble 使用說明
 
+[English](using.md) | 繁體中文
+
 這份說明教你怎麼使用 DeskPebble。
 
-還沒有 DeskPebble 嗎？先照著[在 Mac 上編譯](build-mac.md)或[在 Windows 10 上編譯](build-windows.md)，把它做出來。
+還沒有 DeskPebble 嗎？先照著[在 Mac 上編譯](build-mac.zh-TW.md)或[在 Windows 10 上編譯](build-windows.zh-TW.md)，把它做出來。
 
 ## 目錄
 

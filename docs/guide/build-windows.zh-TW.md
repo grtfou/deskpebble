@@ -1,10 +1,12 @@
 # 在 Windows 10 上編譯 DeskPebble
 
+[English](build-windows.md) | 繁體中文
+
 這份教學會一步一步帶你在 Windows 10 上做出 DeskPebble。
 
 「編譯」就是把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。照著做，最後你會得到一個 DeskPebble 的**安裝檔**，連按兩下就能把 DeskPebble 裝到電腦上。
 
-> **注意**：Windows 版的 DeskPebble 還在測試中。編譯或使用時遇到問題，請照最後面的「[遇到問題怎麼辦](#遇到問題怎麼辦)」回報。想幫忙做完整測試的話，請看 [Windows 測試清單](../windows-build.md)。
+> **注意**：Windows 版的 DeskPebble 還在測試中。編譯或使用時遇到問題，請照最後面的「[遇到問題怎麼辦](#遇到問題怎麼辦)」回報。想幫忙做完整測試的話，請看 [Windows 測試清單](../windows-build.zh-TW.md)。
 
 ## 目錄
 
@@ -287,7 +289,7 @@ npm run tauri build -- --bundles nsis
 
 （小圖示可能藏在時鐘旁邊的「**^**」小箭頭裡面。）
 
-接下來，請看[使用說明](using.md)，學怎麼用 DeskPebble。
+接下來，請看[使用說明](using.zh-TW.md)，學怎麼用 DeskPebble。
 
 > **想移除 DeskPebble 的話**：打開「設定」→「應用程式」，找到 DeskPebble，按「解除安裝」。
 

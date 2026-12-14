@@ -1,8 +1,10 @@
 # DeskPebble：在 Windows 10 上編譯與測試
 
+[English](windows-build.md) | 繁體中文
+
 第 5 階段的程式碼（`src-tauri/src/desktop/win.rs`）只會在 Windows 上編譯，Mac 上無法檢查。請照下面的步驟在 Win10 工作機上編譯和測試。如果出現編譯錯誤，把完整的錯誤訊息貼給我就好。
 
-第一次在 Windows 上編譯的話，[入門教學](guide/build-windows.md)有每一步的詳細說明和常見錯誤；這份文件是給開發者的精簡版，加上完整的測試清單。
+第一次在 Windows 上編譯的話，[入門教學](guide/build-windows.zh-TW.md)有每一步的詳細說明和常見錯誤；這份文件是給開發者的精簡版，加上完整的測試清單。
 
 ## 1. 安裝編譯環境（只需要做一次）
 
