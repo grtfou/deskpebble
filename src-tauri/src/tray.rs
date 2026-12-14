@@ -4,6 +4,8 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem,
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
+use tauri_plugin_autostart::ManagerExt;
+
 use crate::state::AppState;
 use crate::window_manager;
 
@@ -28,9 +30,11 @@ impl Opacity {
 
 type Steps = Vec<(u32, CheckMenuItem<Wry>)>;
 
-/// Items whose check marks follow the settings.
+/// Items whose check marks or text follow the app's state.
 struct TrayMenu {
     lock: CheckMenuItem<Wry>,
+    hidden: MenuItem<Wry>,
+    autostart: CheckMenuItem<Wry>,
     calendar_opacity: Steps,
     note_opacity: Steps,
 }
@@ -59,6 +63,9 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
         (settings.locked, settings.calendar.opacity, settings.note_opacity)
     };
     let lock = CheckMenuItem::with_id(app, "tray:lock", "鎖定位置", true, locked, None::<&str>)?;
+    let hidden = MenuItem::with_id(app, "tray:hidden", "隱藏全部", true, None::<&str>)?;
+    let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
+    let autostart = CheckMenuItem::with_id(app, "tray:autostart", "開機時啟動", true, autostart_on, None::<&str>)?;
     let (calendar_menu, calendar_steps) = opacity_menu(app, Opacity::Calendar, "日曆背景不透明度", calendar_opacity)?;
     let (note_menu, note_steps) = opacity_menu(app, Opacity::Notes, "便條背景不透明度", note_opacity)?;
     let menu = Menu::with_items(
@@ -67,13 +74,15 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(app, "tray:new-note", "新增便條", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &lock,
+            &hidden,
             &calendar_menu,
             &note_menu,
             &PredefinedMenuItem::separator(app)?,
+            &autostart,
             &MenuItem::with_id(app, "tray:quit", "結束 DeskPebble", true, None::<&str>)?,
         ],
     )?;
-    app.manage(TrayMenu { lock, calendar_opacity: calendar_steps, note_opacity: note_steps });
+    app.manage(TrayMenu { lock, hidden, autostart, calendar_opacity: calendar_steps, note_opacity: note_steps });
 
     let mut builder =
         TrayIconBuilder::with_id("main").tooltip("DeskPebble").menu(&menu).show_menu_on_left_click(true);
@@ -100,6 +109,8 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
             let locked = app.state::<AppState>().settings.lock().unwrap().locked;
             window_manager::set_locked(app, !locked);
         }
+        "tray:hidden" => window_manager::set_hidden(app, !window_manager::is_hidden()),
+        "tray:autostart" => toggle_autostart(app),
         "tray:quit" => quit(app),
         other if other.starts_with("tray:") => {
             for which in [Opacity::Calendar, Opacity::Notes] {
@@ -116,6 +127,26 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
 pub fn show_locked(app: &AppHandle, locked: bool) {
     if let Some(menu) = app.try_state::<TrayMenu>() {
         let _ = menu.lock.set_checked(locked);
+    }
+}
+
+/// The item reads "隱藏全部" while the windows show, "顯示全部" while hidden.
+pub fn show_hidden(app: &AppHandle, hidden: bool) {
+    if let Some(menu) = app.try_state::<TrayMenu>() {
+        let _ = menu.hidden.set_text(if hidden { "顯示全部" } else { "隱藏全部" });
+    }
+}
+
+/// Start at login: a Launch Agent on macOS, the Run registry key on
+/// Windows. It starts the copy of DeskPebble that turned it on.
+fn toggle_autostart(app: &AppHandle) {
+    let launcher = app.autolaunch();
+    let on = launcher.is_enabled().unwrap_or(false);
+    if let Err(err) = if on { launcher.disable() } else { launcher.enable() } {
+        eprintln!("DeskPebble: cannot change start at login: {err}");
+    }
+    if let Some(menu) = app.try_state::<TrayMenu>() {
+        let _ = menu.autostart.set_checked(launcher.is_enabled().unwrap_or(false));
     }
 }
 

@@ -2,6 +2,7 @@
 //! them on a screen, lock and unlock them, add and remove notes.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -26,36 +27,83 @@ fn note_id(label: &str) -> Option<&str> {
 /// up off-screen (for example after unplugging a display) back into view.
 pub fn restore_windows(app: &AppHandle) -> tauri::Result<()> {
     app.manage(GeometrySaver::start(app.clone()));
+    rescue_off_screen(app);
 
     let state = app.state::<AppState>();
     let settings = state.settings.lock().unwrap().clone();
     let notes = state.notes.lock().unwrap().notes.clone();
-    let screens = Screens::get(app);
-    let mut moved = 0;
-
-    let calendar = screens.keep_visible(settings.calendar.geometry, &mut moved);
-    if calendar != settings.calendar.geometry {
-        state.update(&state.settings, |s| s.calendar.geometry = calendar);
-    }
-    create_desk_window(app, CALENDAR, "calendar/index.html", calendar, settings.locked)?;
-
+    create_desk_window(app, CALENDAR, "calendar/index.html", settings.calendar.geometry, settings.locked)?;
     for note in notes {
-        let geometry = screens.keep_visible(note.geometry, &mut moved);
-        if geometry != note.geometry {
-            state.update(&state.notes, |file| {
-                if let Some(n) = file.notes.iter_mut().find(|n| n.id == note.id) {
-                    n.geometry = geometry;
-                }
-            });
-        }
-        create_desk_window(app, &note_label(&note.id), "note/index.html", geometry, settings.locked)?;
+        create_desk_window(app, &note_label(&note.id), "note/index.html", note.geometry, settings.locked)?;
     }
     Ok(())
+}
+
+/// Moves the windows that are off every screen (say, a screen was
+/// unplugged) back onto the main one, and saves where they went.
+/// Returns the labels of the windows moved, with their new geometry.
+fn rescue_off_screen(app: &AppHandle) -> Vec<(String, Geometry)> {
+    let state = app.state::<AppState>();
+    let screens = Screens::get(app);
+    let mut moved = 0;
+    let mut changed = Vec::new();
+
+    let calendar = state.settings.lock().unwrap().calendar.geometry;
+    let fixed = screens.keep_visible(calendar, &mut moved);
+    if fixed != calendar {
+        state.update(&state.settings, |s| s.calendar.geometry = fixed);
+        changed.push((CALENDAR.to_string(), fixed));
+    }
+
+    let notes: Vec<(String, Geometry)> =
+        state.notes.lock().unwrap().notes.iter().map(|n| (n.id.clone(), n.geometry)).collect();
+    for (id, geometry) in notes {
+        let fixed = screens.keep_visible(geometry, &mut moved);
+        if fixed != geometry {
+            state.update(&state.notes, |file| {
+                if let Some(n) = file.notes.iter_mut().find(|n| n.id == id) {
+                    n.geometry = fixed;
+                }
+            });
+            changed.push((note_label(&id), fixed));
+        }
+    }
+    changed
+}
+
+/// "Hide all" from the tray. Not saved: a restart shows everything.
+static HIDDEN: AtomicBool = AtomicBool::new(false);
+
+pub fn is_hidden() -> bool {
+    HIDDEN.load(Ordering::SeqCst)
+}
+
+/// Hides or shows the calendar and every note. Showing also brings back
+/// windows that ended up off every screen.
+pub fn set_hidden(app: &AppHandle, hidden: bool) {
+    HIDDEN.store(hidden, Ordering::SeqCst);
+    crate::popups::hide_tooltip(app);
+    if !hidden {
+        for (label, g) in rescue_off_screen(app) {
+            if let Some(window) = app.get_webview_window(&label) {
+                let _ = window.set_position(PhysicalPosition::new(g.x, g.y));
+            }
+        }
+    }
+    for (label, window) in app.webview_windows() {
+        if label == CALENDAR || note_id(&label).is_some() {
+            let _ = if hidden { window.hide() } else { window.show() };
+        }
+    }
+    crate::tray::show_hidden(app, hidden);
 }
 
 /// Adds a note in the middle of the main screen (each new one a little
 /// lower and to the right) and unlocks, so it can be put in place.
 pub fn create_note(app: &AppHandle) -> tauri::Result<()> {
+    if is_hidden() {
+        set_hidden(app, false);
+    }
     let state = app.state::<AppState>();
     let taken: Vec<(i32, i32)> = state.notes.lock().unwrap().notes.iter().map(|n| (n.geometry.x, n.geometry.y)).collect();
     let geometry = Screens::get(app).new_note_geometry(&taken);

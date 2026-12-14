@@ -16,9 +16,15 @@ fn main() {
     let app = tauri::Builder::default()
         // Must be the first plugin: a second launch just exits, so two
         // copies never write the same files.
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        // Opening DeskPebble again while it runs shows hidden windows.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if window_manager::is_hidden() {
+                window_manager::set_hidden(app, false);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             commands::report_error,
             commands::get_settings,
