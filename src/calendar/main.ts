@@ -1,3 +1,4 @@
+import "../shared/errors";
 import { installFrame } from "../shared/frame";
 import { WEEKDAYS, isoDate, monthGrid, weekOfYear } from "../shared/dates";
 
@@ -42,5 +43,7 @@ title.addEventListener("click", () => {
   render();
 });
 
-installFrame(panel);
 render();
+void installFrame(panel).then((settings) => {
+  panel.style.setProperty("--bg-alpha", String(settings.calendar.opacity));
+});

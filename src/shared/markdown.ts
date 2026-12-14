@@ -1,0 +1,240 @@
+/**
+ * Note text format: a small Markdown subset (implementation plan §3.6).
+ *
+ *   **bold**          [text](https://…)     bare https://… links
+ *   line breaks       escapes: \*  \[  \]  \\
+ *
+ * Both directions go through `Line[]` (each line a list of styled
+ * segments), so the different HTML that WebKit and Chromium produce while
+ * editing ends up as the same text.
+ */
+
+export interface Segment {
+  text: string;
+  bold: boolean;
+  href: string | null;
+}
+export type Line = Segment[];
+
+/** Only http, https and mailto links are kept. */
+export function safeHref(url: string | null | undefined): string | null {
+  const u = url?.trim();
+  return u && /^(https?:\/\/\S|mailto:\S)/i.test(u) && !/\s/.test(u) ? u : null;
+}
+
+// A bare URL runs over printable ASCII; CJK text or full-width punctuation
+// right after it ends it. Trailing sentence punctuation is not part of it.
+const BARE_URL = /https?:\/\/[^\s<>"[\]\u0080-\uffff]+/g;
+const TRAILING = /[.,;:!?'")\]}]+$/;
+
+const ESCAPABLE = "\\*[]";
+const escapeText = (s: string) => s.replace(/[\\*[\]]/g, "\\$&");
+
+// ---------------------------------------------------------------- Markdown → lines
+
+export function parse(md: string): Line[] {
+  return md.replace(/\r\n?/g, "\n").split("\n").map(parseLine);
+}
+
+function parseLine(src: string): Line {
+  const out: Line = [];
+  let bold = false;
+  let buf = "";
+  const flush = () => {
+    if (buf) pushText(out, buf, bold);
+    buf = "";
+  };
+  for (let i = 0; i < src.length; ) {
+    const c = src[i];
+    if (c === "\\" && i + 1 < src.length && ESCAPABLE.includes(src[i + 1])) {
+      buf += src[i + 1];
+      i += 2;
+    } else if (c === "*" && src[i + 1] === "*") {
+      flush();
+      bold = !bold;
+      i += 2;
+    } else if (c === "[" && matchLink(src, i)) {
+      const link = matchLink(src, i)!;
+      flush();
+      out.push({ text: link.text, bold, href: link.href });
+      i = link.end;
+    } else {
+      buf += c;
+      i++;
+    }
+  }
+  flush();
+  return merge(out);
+}
+
+/** `[text](url)` starting at `start`, with a safe url and non-empty text. */
+function matchLink(src: string, start: number): { text: string; href: string; end: number } | null {
+  let text = "";
+  let i = start + 1;
+  for (; i < src.length && src[i] !== "]"; i++) {
+    if (src[i] === "\\" && i + 1 < src.length && ESCAPABLE.includes(src[i + 1])) {
+      text += src[++i];
+    } else if (src[i] === "[") {
+      return null;
+    } else {
+      text += src[i];
+    }
+  }
+  if (src[i] !== "]" || src[i + 1] !== "(") return null;
+  const close = src.indexOf(")", i + 2);
+  const href = close < 0 ? null : safeHref(src.slice(i + 2, close));
+  return href && text ? { text, href, end: close + 1 } : null;
+}
+
+/** Plain text, with bare URLs turned into links. */
+function pushText(out: Line, text: string, bold: boolean): void {
+  let last = 0;
+  for (const m of text.matchAll(BARE_URL)) {
+    const url = m[0].replace(TRAILING, "");
+    if (!safeHref(url)) continue;
+    const at = m.index!;
+    if (at > last) out.push({ text: text.slice(last, at), bold, href: null });
+    out.push({ text: url, bold, href: url });
+    last = at + url.length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), bold, href: null });
+}
+
+// ---------------------------------------------------------------- lines → Markdown
+
+export function serialize(lines: Line[]): string {
+  return lines.map(serializeLine).join("\n");
+}
+
+function serializeLine(line: Line): string {
+  const segs = merge(line);
+  let out = "";
+  let bold = false;
+  segs.forEach((seg, i) => {
+    // One ** pair around each bold run, not around each piece.
+    if (seg.bold !== bold) {
+      out += "**";
+      bold = seg.bold;
+    }
+    // What follows in the output: a change of bold starts with "**".
+    const next = segs[i + 1];
+    const following = !next || next.bold !== seg.bold ? "" : (next.href ?? next.text);
+    out += seg.href ? linkText(seg as Segment & { href: string }, following) : escapeText(seg.text);
+  });
+  return bold ? out + "**" : out;
+}
+
+/** A link whose text is its own URL is written bare, when it would be read
+ *  back as exactly that link; otherwise `[text](url)`. */
+function linkText(seg: Segment & { href: string }, following: string): string {
+  if (seg.text === seg.href && !/[\\*[\]]/.test(seg.href)) {
+    const m = (seg.href + following).match(new RegExp("^" + BARE_URL.source));
+    if (m && m[0].replace(TRAILING, "") === seg.href) return seg.href;
+  }
+  const url = seg.href.replace(/[()\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+  return `[${escapeText(seg.text)}](${url})`;
+}
+
+/** Joins neighbours with the same style and drops empty pieces. */
+function merge(line: Line): Line {
+  const out: Line = [];
+  for (const seg of line) {
+    if (!seg.text) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.bold === seg.bold && prev.href === seg.href) prev.text += seg.text;
+    else out.push({ ...seg });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- DOM ↔ lines
+
+/** The parts of a DOM node the conversion reads (real nodes or test fakes). */
+export interface DomNode {
+  nodeType: number;
+  nodeName: string;
+  nodeValue: string | null;
+  childNodes: ArrayLike<DomNode>;
+  getAttribute?(name: string): string | null;
+  style?: { fontWeight?: string };
+}
+
+const BLOCKS = new Set([
+  "DIV", "P", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6",
+  "BLOCKQUOTE", "PRE", "SECTION", "ARTICLE", "HEADER", "FOOTER", "TABLE", "TR",
+]);
+const SKIPPED = new Set(["SCRIPT", "STYLE", "TEMPLATE", "TITLE", "META", "LINK"]);
+
+export function linesFromDom(root: DomNode): Line[] {
+  const lines: Line[] = [[]];
+  const current = () => lines[lines.length - 1];
+  const hasText = () => current().length > 0;
+
+  const walkChildren = (node: DomNode, bold: boolean, href: string | null) => {
+    const kids = Array.from(node.childNodes);
+    let last = kids.length - 1;
+    while (last >= 0 && kids[last].nodeType === 3 && !kids[last].nodeValue) last--;
+    kids.forEach((kid, i) => walk(kid, bold, href, i === last));
+  };
+
+  const walk = (node: DomNode, bold: boolean, href: string | null, isLast: boolean) => {
+    if (node.nodeType === 3) {
+      const text = (node.nodeValue ?? "").replace(/\u00a0/g, " ").replace(/[\u200b\ufeff]/g, "");
+      if (text) current().push({ text, bold, href });
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const name = node.nodeName.toUpperCase();
+    if (SKIPPED.has(name)) return;
+    if (name === "BR") {
+      // A <br> that ends a line with text in it only keeps the line open
+      // for the caret; it does not add an empty line.
+      if (!(isLast && hasText())) lines.push([]);
+      return;
+    }
+    const block = BLOCKS.has(name);
+    if (block && hasText()) lines.push([]);
+
+    let b = bold || name === "B" || name === "STRONG" || /^H[1-6]$/.test(name);
+    const weight = node.style?.fontWeight;
+    if (weight) b = weight === "bold" || weight === "bolder" || Number(weight) >= 600;
+    const h = name === "A" ? (safeHref(node.getAttribute?.("href")) ?? href) : href;
+
+    walkChildren(node, b, h);
+    if (block && hasText()) lines.push([]);
+  };
+
+  walkChildren(root, false, null);
+  if (lines.length > 1 && !hasText()) lines.pop();
+  return lines.map(merge);
+}
+
+/** Shows `lines` in an editable element: one <div> per line.
+ *  (Tests pass small fakes for `el` and `doc`.) */
+export function renderInto(el: HTMLElement, lines: Line[], doc: Document): void {
+  el.replaceChildren();
+  if (lines.length === 1 && lines[0].length === 0) return;
+  const divs = lines.map((line) => {
+    const div = doc.createElement("div");
+    if (line.length === 0) div.append(doc.createElement("br"));
+    for (const seg of line) {
+      let node: Node = doc.createTextNode(seg.text);
+      if (seg.href) {
+        const a = doc.createElement("a");
+        a.setAttribute("href", seg.href);
+        a.append(node);
+        node = a;
+      }
+      if (seg.bold) {
+        const b = doc.createElement("b");
+        b.append(node);
+        node = b;
+      }
+      div.append(node);
+    }
+    return div;
+  });
+  el.replaceChildren(...divs);
+}
+
+export const toMarkdown = (root: DomNode): string => serialize(linesFromDom(root));

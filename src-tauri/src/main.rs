@@ -1,21 +1,59 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
 mod desktop;
+mod model;
+mod state;
+mod store;
 mod tray;
 mod window_manager;
 
+use tauri::{Manager, RunEvent};
+
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        // Must be the first plugin: a second launch just exits, so two
+        // copies never write the same files.
+        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::report_error,
+            commands::get_settings,
+            commands::set_locked,
+            commands::list_events,
+            commands::save_event,
+            commands::delete_event,
+            commands::get_note,
+            commands::save_note_content,
+            commands::set_note_color,
+            commands::create_note,
+            commands::show_note_menu,
+        ])
+        .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()))
         .setup(|app| {
             // No Dock icon and no Cmd+Tab entry: the app lives in the menu bar.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            // `--data-dir=PATH` uses another folder, for tests.
+            let dir = match std::env::args().find_map(|a| a.strip_prefix("--data-dir=").map(Into::into)) {
+                Some(dir) => dir,
+                None => app.path().app_data_dir()?,
+            };
+            app.manage(state::AppState::load(&dir)?);
+
             tray::init(app.handle())?;
-            window_manager::open_spike_windows(app.handle())?;
+            window_manager::restore_windows(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running DeskPebble");
+        .build(tauri::generate_context!())
+        .expect("error while starting DeskPebble");
+
+    app.run(|_app, event| {
+        // Deleting the last window must not quit; only the menu's Quit does.
+        if let RunEvent::ExitRequested { code: None, api, .. } = event {
+            api.prevent_exit();
+        }
+    });
 }

@@ -57,3 +57,25 @@ body:not(.unlocked) .frame-drag,
 body:not(.unlocked) .frame-resize {
   display: none;
 }
+
+.frame-lock {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 11;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font: 11px/1.2 var(--font);
+  cursor: pointer;
+}
+
+.frame-lock:hover {
+  background: rgba(0, 0, 0, 0.82);
+}
+
+body:not(.unlocked) .frame-lock {
+  display: none;
+}

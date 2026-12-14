@@ -1,0 +1,334 @@
+//! Data stored in events.json, notes.json and settings.json, plus the checks
+//! applied to anything the pages send in.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::store::Document;
+
+pub const NOTE_COLORS: [&str; 8] = ["yellow", "green", "pink", "purple", "blue", "orange", "gray", "charcoal"];
+pub const DEFAULT_NOTE_COLOR: &str = "yellow";
+
+const MAX_TITLE_CHARS: usize = 200;
+const MAX_EVENT_NOTE_CHARS: usize = 2_000;
+pub const MAX_NOTE_CHARS: usize = 100_000;
+
+// ---------------------------------------------------------------- events
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    pub id: String,
+    /// Local date, `YYYY-MM-DD`; no time-zone conversion.
+    pub date: String,
+    /// `HH:mm`, or none for an all-day event.
+    pub time: Option<String>,
+    pub title: String,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct EventsFile {
+    #[serde(default)]
+    pub events: Vec<Event>,
+}
+
+impl Document for EventsFile {
+    const FILE: &'static str = "events.json";
+    const VERSION: u32 = 1;
+}
+
+/// What the event editor sends: no id for a new event.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventInput {
+    pub id: Option<String>,
+    pub date: String,
+    pub time: Option<String>,
+    pub title: String,
+    pub note: Option<String>,
+}
+
+impl EventInput {
+    /// Trims the text fields and checks every field.
+    pub fn validated(self) -> Result<EventInput, String> {
+        if !is_date(&self.date) {
+            return Err(format!("日期格式不正確：{}", self.date));
+        }
+        let time = self.time.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        if let Some(t) = &time {
+            if !is_time(t) {
+                return Err(format!("時間格式不正確：{t}"));
+            }
+        }
+        let title = self.title.trim().to_string();
+        if title.is_empty() {
+            return Err("標題不能空白".into());
+        }
+        if title.chars().count() > MAX_TITLE_CHARS {
+            return Err(format!("標題最多 {MAX_TITLE_CHARS} 個字"));
+        }
+        let note = self.note.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        if note.as_ref().is_some_and(|n| n.chars().count() > MAX_EVENT_NOTE_CHARS) {
+            return Err(format!("備註最多 {MAX_EVENT_NOTE_CHARS} 個字"));
+        }
+        Ok(EventInput { id: self.id, date: self.date, time, title, note })
+    }
+}
+
+/// `YYYY-MM-DD` naming a real day (leap years included).
+pub fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let (Some(y), Some(m), Some(d)) = (digits(&s[0..4]), digits(&s[5..7]), digits(&s[8..10])) else {
+        return false;
+    };
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&d)
+}
+
+/// `HH:mm`, 00:00 to 23:59.
+pub fn is_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 5 || b[2] != b':' {
+        return false;
+    }
+    matches!((digits(&s[0..2]), digits(&s[3..5])), (Some(h), Some(m)) if h < 24 && m < 60)
+}
+
+fn digits(s: &str) -> Option<u32> {
+    if s.bytes().all(|c| c.is_ascii_digit()) { s.parse().ok() } else { None }
+}
+
+// ---------------------------------------------------------------- notes
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    pub id: String,
+    /// Markdown subset: `**bold**`, `[text](url)`, line breaks, escapes.
+    #[serde(default)]
+    pub content: String,
+    #[serde(default = "default_note_color")]
+    pub color: String,
+    #[serde(flatten)]
+    pub geometry: Geometry,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+fn default_note_color() -> String {
+    DEFAULT_NOTE_COLOR.into()
+}
+
+pub fn is_note_color(color: &str) -> bool {
+    NOTE_COLORS.contains(&color)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NotesFile {
+    #[serde(default)]
+    pub notes: Vec<Note>,
+}
+
+impl Document for NotesFile {
+    const FILE: &'static str = "notes.json";
+    const VERSION: u32 = 1;
+}
+
+// ---------------------------------------------------------------- settings
+
+/// Window position in physical (screen) pixels, size in logical pixels.
+/// Missing fields (a hand-edited file) take the calendar's defaults.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Geometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Default for Geometry {
+    fn default() -> Self {
+        Self { x: 40, y: 60, width: 260.0, height: 250.0 }
+    }
+}
+
+pub const NOTE_SIZE: (f64, f64) = (240.0, 240.0);
+pub const MIN_WINDOW_SIZE: (f64, f64) = (160.0, 120.0);
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CalendarSettings {
+    #[serde(flatten)]
+    pub geometry: Geometry,
+    pub opacity: f64,
+}
+
+impl Default for CalendarSettings {
+    fn default() -> Self {
+        Self { geometry: Geometry::default(), opacity: 0.8 }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// First launch is unlocked, so the windows can be placed.
+    pub locked: bool,
+    pub calendar: CalendarSettings,
+    pub note_opacity: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { locked: false, calendar: CalendarSettings::default(), note_opacity: 1.0 }
+    }
+}
+
+impl Document for Settings {
+    const FILE: &'static str = "settings.json";
+    const VERSION: u32 = 1;
+}
+
+// ---------------------------------------------------------------- ids and time
+
+/// A short unique id: milliseconds since 1970 plus a per-run counter, in hex.
+/// Only letters and digits, so it is safe inside a window label.
+pub fn new_id() -> String {
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
+    format!("{ms:x}{:04x}", COUNTER.fetch_add(1, Ordering::Relaxed) & 0xffff)
+}
+
+/// Current UTC time as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn now_iso() -> String {
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+    iso_from_unix(secs)
+}
+
+/// Compact UTC stamp for file names: `YYYYMMDDTHHMMSSZ`.
+pub fn now_compact() -> String {
+    now_iso().replace(['-', ':'], "")
+}
+
+fn iso_from_unix(secs: i64) -> String {
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Civil-from-days, Howard Hinnant's algorithm.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem / 60 % 60, rem % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates() {
+        assert!(is_date("2026-12-14"));
+        assert!(is_date("2024-02-29"));
+        assert!(!is_date("2026-02-29"));
+        assert!(is_date("2000-02-29"));
+        assert!(!is_date("1900-02-29"));
+        assert!(!is_date("2026-13-01"));
+        assert!(!is_date("2026-04-31"));
+        assert!(!is_date("2026-1-01"));
+        assert!(!is_date("2026/01/01"));
+        assert!(!is_date("２０２６-01-01"));
+    }
+
+    #[test]
+    fn times() {
+        assert!(is_time("00:00"));
+        assert!(is_time("23:59"));
+        assert!(!is_time("24:00"));
+        assert!(!is_time("12:60"));
+        assert!(!is_time("9:30"));
+        assert!(!is_time("09-30"));
+    }
+
+    fn input(title: &str, time: Option<&str>) -> EventInput {
+        EventInput {
+            id: None,
+            date: "2026-12-14".into(),
+            time: time.map(Into::into),
+            title: title.into(),
+            note: Some("  ".into()),
+        }
+    }
+
+    #[test]
+    fn event_input_is_trimmed_and_checked() {
+        let ok = input("  牙醫 ", Some(" ")).validated().unwrap();
+        assert_eq!(ok.title, "牙醫");
+        assert_eq!(ok.time, None);
+        assert_eq!(ok.note, None);
+        assert!(input("   ", None).validated().is_err());
+        assert!(input("x", Some("25:00")).validated().is_err());
+        assert!(input(&"字".repeat(201), None).validated().is_err());
+        assert!(input(&"字".repeat(200), Some("14:30")).validated().is_ok());
+    }
+
+    #[test]
+    fn ids_are_unique_and_label_safe() {
+        let a = new_id();
+        let b = new_id();
+        assert_ne!(a, b);
+        assert!(a.chars().all(|c| c.is_ascii_alphanumeric()));
+    }
+
+    #[test]
+    fn iso_time() {
+        assert_eq!(iso_from_unix(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_from_unix(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(iso_from_unix(1_797_206_400), "2026-12-14T00:00:00Z");
+    }
+
+    #[test]
+    fn settings_fill_missing_fields() {
+        let s: Settings = serde_json::from_str(r#"{"locked": true}"#).unwrap();
+        assert!(s.locked);
+        assert_eq!(s.calendar, CalendarSettings::default());
+        assert_eq!(s.note_opacity, 1.0);
+    }
+
+    #[test]
+    fn note_json_matches_the_plan() {
+        let note = Note {
+            id: "a1".into(),
+            content: "**採買**".into(),
+            color: "yellow".into(),
+            geometry: Geometry { x: 1200, y: 80, width: 240.0, height: 240.0 },
+            created_at: "c".into(),
+            updated_at: "u".into(),
+        };
+        let v = serde_json::to_value(&note).unwrap();
+        assert_eq!(v["x"], 1200);
+        assert_eq!(v["width"], 240.0);
+        assert_eq!(v["createdAt"], "c");
+        let back: Note = serde_json::from_value(v).unwrap();
+        assert_eq!(back, note);
+    }
+}

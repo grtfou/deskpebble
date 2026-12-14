@@ -29,3 +29,9 @@ body.unlocked .note.panel {
   color: #1a5fb4;
   cursor: pointer;
 }
+
+.note-body:empty::before {
+  content: attr(data-placeholder);
+  color: rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}

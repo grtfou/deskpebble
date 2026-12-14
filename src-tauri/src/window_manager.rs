@@ -1,49 +1,120 @@
-use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+//! Desktop windows: restore them at startup, remember where they are, keep
+//! them on a screen, lock and unlock them, add and remove notes.
 
-/// Phase 0: one calendar-like and one note-like window to validate the
-/// desktop-layer behaviour. Phase 1 replaces this with restored windows.
-/// `--spike-notes=N` opens N note windows (default 1) for memory tests.
-pub fn open_spike_windows(app: &AppHandle) -> tauri::Result<()> {
-    let notes = std::env::args()
-        .find_map(|a| a.strip_prefix("--spike-notes=").and_then(|n| n.parse::<usize>().ok()))
-        .unwrap_or(1);
+use std::collections::HashMap;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
-    // `--spike-note-at=X,Y` moves the first note, for tests in a free screen area.
-    let note_at = std::env::args().find_map(|a| {
-        let (x, y) = a.strip_prefix("--spike-note-at=")?.split_once(',')?;
-        Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
-    });
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-    create_desk_window(app, "calendar", "calendar/index.html", (40.0, 60.0), (260.0, 250.0))?;
-    for i in 0..notes {
-        let x = 330.0 + 260.0 * (i % 4) as f64;
-        let y = 60.0 + 260.0 * (i / 4) as f64;
-        let (x, y) = if i == 0 { note_at.unwrap_or((x, y)) } else { (x, y) };
-        create_desk_window(app, &format!("note-spike{i}"), "note/index.html", (x, y), (240.0, 240.0))?;
+use crate::model::{self, Geometry, Note, MIN_WINDOW_SIZE, NOTE_SIZE};
+use crate::state::AppState;
+
+pub const CALENDAR: &str = "calendar";
+
+pub fn note_label(id: &str) -> String {
+    format!("note-{id}")
+}
+
+fn note_id(label: &str) -> Option<&str> {
+    label.strip_prefix("note-")
+}
+
+/// Opens the calendar and every saved note, moving any window that ended
+/// up off-screen (for example after unplugging a display) back into view.
+pub fn restore_windows(app: &AppHandle) -> tauri::Result<()> {
+    app.manage(GeometrySaver::start(app.clone()));
+
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().unwrap().clone();
+    let notes = state.notes.lock().unwrap().notes.clone();
+    let screens = Screens::get(app);
+    let mut moved = 0;
+
+    let calendar = screens.keep_visible(settings.calendar.geometry, &mut moved);
+    if calendar != settings.calendar.geometry {
+        state.update(&state.settings, |s| s.calendar.geometry = calendar);
+    }
+    create_desk_window(app, CALENDAR, "calendar/index.html", calendar, settings.locked)?;
+
+    for note in notes {
+        let geometry = screens.keep_visible(note.geometry, &mut moved);
+        if geometry != note.geometry {
+            state.update(&state.notes, |file| {
+                if let Some(n) = file.notes.iter_mut().find(|n| n.id == note.id) {
+                    n.geometry = geometry;
+                }
+            });
+        }
+        create_desk_window(app, &note_label(&note.id), "note/index.html", geometry, settings.locked)?;
     }
     Ok(())
 }
 
+/// Adds a note in the middle of the main screen (each new one a little
+/// lower and to the right) and unlocks, so it can be put in place.
+pub fn create_note(app: &AppHandle) -> tauri::Result<()> {
+    let state = app.state::<AppState>();
+    let taken: Vec<(i32, i32)> = state.notes.lock().unwrap().notes.iter().map(|n| (n.geometry.x, n.geometry.y)).collect();
+    let geometry = Screens::get(app).new_note_geometry(&taken);
+    let now = model::now_iso();
+    let note = Note {
+        id: model::new_id(),
+        content: String::new(),
+        color: model::DEFAULT_NOTE_COLOR.into(),
+        geometry,
+        created_at: now.clone(),
+        updated_at: now,
+    };
+    state.update(&state.notes, |file| file.notes.push(note.clone()));
+
+    if state.settings.lock().unwrap().locked {
+        set_locked(app, false);
+    }
+    let window = create_desk_window(app, &note_label(&note.id), "note/index.html", geometry, false)?;
+    window.set_focus()?;
+    Ok(())
+}
+
+pub fn delete_note(app: &AppHandle, id: &str) {
+    let state = app.state::<AppState>();
+    state.update(&state.notes, |file| file.notes.retain(|n| n.id != id));
+    if let Some(window) = app.get_webview_window(&note_label(id)) {
+        let _ = window.destroy();
+    }
+}
+
+/// Locked: no moving or resizing; dates and notes still work.
+pub fn set_locked(app: &AppHandle, locked: bool) {
+    let state = app.state::<AppState>();
+    state.update(&state.settings, |s| s.locked = locked);
+    for window in app.webview_windows().values() {
+        let _ = window.set_resizable(!locked);
+    }
+    let _ = app.emit("lock-changed", locked);
+    crate::tray::show_locked(app, locked);
+}
+
 /// A borderless, transparent window pinned to the desktop layer.
-/// It is built hidden, pinned, then shown, so it never flashes above
-/// other windows.
-pub fn create_desk_window(
+/// It is built hidden, placed and pinned, then shown, so it never flashes
+/// above other windows or in the wrong place.
+fn create_desk_window(
     app: &AppHandle,
     label: &str,
     page: &str,
-    position: (f64, f64),
-    size: (f64, f64),
+    geometry: Geometry,
+    locked: bool,
 ) -> tauri::Result<WebviewWindow> {
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
         .title("DeskPebble")
-        .inner_size(size.0, size.1)
-        .min_inner_size(160.0, 120.0)
-        .position(position.0, position.1)
+        .inner_size(geometry.width, geometry.height)
+        .min_inner_size(MIN_WINDOW_SIZE.0, MIN_WINDOW_SIZE.1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
         .skip_taskbar(true)
-        .resizable(true)
+        .resizable(!locked)
         .focused(false)
         .visible(false);
 
@@ -57,6 +128,7 @@ pub fn create_desk_window(
     };
 
     let window = builder.build()?;
+    window.set_position(PhysicalPosition::new(geometry.x, geometry.y))?;
     // `--spike-ime-mouse` keeps WebKit's default routing, for A/B tests.
     if !has_flag("--spike-ime-mouse") {
         crate::desktop::route_mouse_past_input_method(&window);
@@ -64,17 +136,244 @@ pub fn create_desk_window(
     if !has_flag("--spike-normal-level") {
         crate::desktop::pin_to_desktop(&window);
     }
+
+    let saver = app.state::<GeometrySaver>().sender();
+    let name = label.to_string();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+            let _ = saver.send(name.clone());
+        }
+    });
+
     window.show()?;
     Ok(window)
 }
 
-fn has_flag(flag: &str) -> bool {
+pub fn has_flag(flag: &str) -> bool {
     std::env::args().any(|a| a == flag)
 }
 
-/// Phase 0 diagnostics (`--spike-debug`): shows what WebKit thinks of the
-/// page's visibility and how often it paints, handles mouse moves and
-/// updates the selection, once per second.
+// ---------------------------------------------------------------- position memory
+
+/// Saves a window's position and size 0.5 s after it stops moving, so a
+/// drag does not write the file on every step. One thread for all windows.
+struct GeometrySaver {
+    tx: Mutex<Sender<String>>,
+}
+
+const SAVE_DELAY: Duration = Duration::from_millis(500);
+
+impl GeometrySaver {
+    fn start(app: AppHandle) -> Self {
+        let (tx, rx) = mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            let mut due: HashMap<String, Instant> = HashMap::new();
+            loop {
+                let wait = due
+                    .values()
+                    .min()
+                    .map(|t| t.saturating_duration_since(Instant::now()))
+                    .unwrap_or(Duration::from_secs(3600));
+                match rx.recv_timeout(wait) {
+                    Ok(label) => {
+                        due.insert(label, Instant::now() + SAVE_DELAY);
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+                let now = Instant::now();
+                let ready: Vec<String> = due.iter().filter(|(_, t)| **t <= now).map(|(l, _)| l.clone()).collect();
+                for label in ready {
+                    due.remove(&label);
+                    save_geometry(&app, &label);
+                }
+            }
+        });
+        Self { tx: Mutex::new(tx) }
+    }
+
+    fn sender(&self) -> Sender<String> {
+        self.tx.lock().unwrap().clone()
+    }
+}
+
+fn save_geometry(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else { return };
+    let (Ok(pos), Ok(size), Ok(scale)) = (window.outer_position(), window.inner_size(), window.scale_factor()) else {
+        return;
+    };
+    let now = Geometry {
+        x: pos.x,
+        y: pos.y,
+        width: (f64::from(size.width) / scale).round(),
+        height: (f64::from(size.height) / scale).round(),
+    };
+    let state = app.state::<AppState>();
+    if label == CALENDAR {
+        if !same_place(&state.settings.lock().unwrap().calendar.geometry, &now) {
+            state.update(&state.settings, |s| s.calendar.geometry = now);
+        }
+    } else if let Some(id) = note_id(label) {
+        let stored = state.notes.lock().unwrap().notes.iter().find(|n| n.id == id).map(|n| n.geometry);
+        if stored.is_some_and(|g| !same_place(&g, &now)) {
+            state.update(&state.notes, |file| {
+                if let Some(n) = file.notes.iter_mut().find(|n| n.id == id) {
+                    n.geometry = now;
+                }
+            });
+        }
+    }
+}
+
+/// Equal up to the rounding of fractional display scales.
+fn same_place(a: &Geometry, b: &Geometry) -> bool {
+    a.x == b.x && a.y == b.y && (a.width - b.width).abs() < 1.0 && (a.height - b.height).abs() < 1.0
+}
+
+// ---------------------------------------------------------------- screens
+
+/// A screen's usable area (without menu bar, Dock or taskbar), physical px.
+#[derive(Clone, Copy, Debug)]
+struct Area {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    scale: f64,
+}
+
+struct Screens {
+    areas: Vec<Area>,
+    primary: Option<Area>,
+}
+
+impl Screens {
+    fn get(app: &AppHandle) -> Self {
+        let area = |m: &tauri::Monitor| {
+            let wa = m.work_area();
+            Area {
+                x: wa.position.x,
+                y: wa.position.y,
+                width: wa.size.width as i32,
+                height: wa.size.height as i32,
+                scale: m.scale_factor(),
+            }
+        };
+        let areas = app.available_monitors().unwrap_or_default().iter().map(area).collect();
+        let primary = app.primary_monitor().ok().flatten().as_ref().map(area);
+        Self { areas, primary }
+    }
+
+    /// The window's top strip (where it is dragged from) must overlap some
+    /// screen by at least 40 px, or the window moves to where new notes go
+    /// on the main screen. `moved` counts the moved windows, so they do not
+    /// land on each other.
+    fn keep_visible(&self, g: Geometry, moved: &mut i32) -> Geometry {
+        if self.areas.is_empty() || self.areas.iter().any(|a| strip_visible(&g, a)) {
+            return g;
+        }
+        let Some((x, y)) = self.centred(g.width, *moved) else { return g };
+        *moved += 1;
+        Geometry { x, y, ..g }
+    }
+
+    /// A new note: centred on the main screen, a quarter of the way down;
+    /// if a note already sits there, the next spot 30 px lower and to the
+    /// right (8 spots, then they repeat).
+    fn new_note_geometry(&self, taken: &[(i32, i32)]) -> Geometry {
+        let (width, height) = NOTE_SIZE;
+        let free = (0..8).filter_map(|k| self.centred(width, k)).find(|&(x, y)| {
+            !taken.iter().any(|&(tx, ty)| (tx - x).abs() < 10 && (ty - y).abs() < 10)
+        });
+        let (x, y) = free.or_else(|| self.centred(width, taken.len() as i32)).unwrap_or((300, 200));
+        Geometry { x, y, width, height }
+    }
+
+    /// Top-left corner, in physical px, for the `nth` window placed by us.
+    fn centred(&self, width: f64, nth: i32) -> Option<(i32, i32)> {
+        let p = self.primary.or(self.areas.first().copied())?;
+        let offset = (30.0 * f64::from(nth % 8) * p.scale) as i32;
+        Some((p.x + (p.width - (width * p.scale) as i32) / 2 + offset, p.y + p.height / 4 + offset))
+    }
+}
+
+fn strip_visible(g: &Geometry, a: &Area) -> bool {
+    let width = (g.width * a.scale) as i32;
+    let strip = (12.0 * a.scale) as i32;
+    let overlap_x = (g.x + width).min(a.x + a.width) - g.x.max(a.x);
+    let overlap_y = (g.y + strip).min(a.y + a.height) - g.y.max(a.y);
+    overlap_x >= (40.0 * a.scale) as i32 && overlap_y > 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn screens(areas: Vec<Area>) -> Screens {
+        Screens { primary: areas.first().copied(), areas }
+    }
+
+    const MAIN: Area = Area { x: 0, y: 25, width: 1920, height: 1055, scale: 1.0 };
+    const RIGHT: Area = Area { x: 1920, y: 0, width: 2560, height: 1440, scale: 1.0 };
+
+    fn at(x: i32, y: i32) -> Geometry {
+        Geometry { x, y, width: 240.0, height: 240.0 }
+    }
+
+    #[test]
+    fn windows_on_a_screen_stay() {
+        let s = screens(vec![MAIN, RIGHT]);
+        let mut moved = 0;
+        assert_eq!(s.keep_visible(at(100, 100), &mut moved), at(100, 100));
+        assert_eq!(s.keep_visible(at(3000, 500), &mut moved), at(3000, 500));
+        // Mostly off the left edge, but 60 px of the strip still shows.
+        assert_eq!(s.keep_visible(at(-180, 300), &mut moved), at(-180, 300));
+        assert_eq!(moved, 0);
+    }
+
+    #[test]
+    fn windows_off_screen_come_back_staggered() {
+        let s = screens(vec![MAIN]);
+        let mut moved = 0;
+        // Was on the unplugged right screen.
+        assert_eq!(s.keep_visible(at(3000, 500), &mut moved), at(840, 288));
+        // Only 20 px of the strip visible on the left.
+        assert_eq!(s.keep_visible(at(-220, 300), &mut moved), at(870, 318));
+        // Strip hidden under the menu bar.
+        assert_eq!(s.keep_visible(at(500, 5), &mut moved), at(900, 348));
+        assert_eq!(moved, 3);
+    }
+
+    #[test]
+    fn new_notes_take_the_first_free_spot() {
+        let s = screens(vec![MAIN]);
+        let first = s.new_note_geometry(&[]);
+        assert_eq!((first.x, first.y), (840, 25 + 263));
+        let second = s.new_note_geometry(&[(840, 288)]);
+        assert_eq!((second.x, second.y), (870, 318));
+        // The first note was deleted: its spot is free again, and a note
+        // moved by hand elsewhere does not block anything.
+        let again = s.new_note_geometry(&[(870, 318), (100, 100)]);
+        assert_eq!((again.x, again.y), (840, 288));
+        // All 8 spots taken: spots repeat.
+        let all: Vec<(i32, i32)> = (0..8).map(|k| (840 + 30 * k, 288 + 30 * k)).collect();
+        assert_eq!(s.new_note_geometry(&all), first);
+    }
+
+    #[test]
+    fn retina_scale_is_respected() {
+        let retina = Area { x: 0, y: 50, width: 2880, height: 1750, scale: 2.0 };
+        let s = screens(vec![retina]);
+        let mut moved = 0;
+        // 240 logical = 480 physical wide; 30 physical visible is too little.
+        assert_eq!(s.keep_visible(at(-450, 400), &mut moved), at(1200, 487));
+        assert_eq!(s.keep_visible(at(-400, 400), &mut moved), at(-400, 400));
+    }
+}
+
+/// Diagnostics (`--spike-debug`): shows what WebKit thinks of the page's
+/// visibility and how often it paints, handles mouse moves and updates the
+/// selection, once per second.
 const DEBUG_OVERLAY: &str = r#"
 window.addEventListener('DOMContentLoaded', () => {
   const box = document.createElement('div');
