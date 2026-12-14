@@ -2,15 +2,17 @@
 
 第 5 階段的程式碼（`src-tauri/src/desktop/win.rs`）只會在 Windows 上編譯，Mac 上無法檢查。請照下面的步驟在 Win10 工作機上編譯和測試。如果出現編譯錯誤，把完整的錯誤訊息貼給我就好。
 
+第一次在 Windows 上編譯的話，[入門教學](guide/build-windows.md)有每一步的詳細說明和常見錯誤；這份文件是給開發者的精簡版，加上完整的測試清單。
+
 ## 1. 安裝編譯環境（只需要做一次）
 
-1. **Visual Studio 2022 Build Tools**（https://visualstudio.microsoft.com/visual-cpp-build-tools/）
+1. **Visual Studio Build Tools**（2022 或更新的版本，https://visualstudio.microsoft.com/visual-cpp-build-tools/）
    - 安裝時勾選「使用 C++ 的桌面開發」（Desktop development with C++）。
    - 右側清單保留預設的 MSVC 和 Windows SDK。
 2. **Rust**（https://rustup.rs）：下載 `rustup-init.exe`，全部用預設選項（MSVC 工具鏈）。
 3. **Node.js 24 LTS**（https://nodejs.org）：前端測試直接執行 TypeScript，需要 24 以上。
 4. **Git for Windows**（如果還沒有裝）。
-5. **WebView2 Runtime**：Win10 通常已經有（「設定 → 應用程式」裡的「Microsoft Edge WebView2 Runtime」）。沒有也沒關係，安裝檔會自動下載。
+5. **WebView2 Runtime**：Win10 通常已經有（「設定 → 應用程式」裡名稱有 WebView2 的項目）。沒有也沒關係，安裝檔會自動下載。
 
 裝完後開一個新的命令提示字元，確認版本：
 
@@ -21,18 +23,14 @@ node --version
 
 ## 2. 取得程式碼
 
-各階段在各自的分支上，`phase-5` 包含全部內容。
-
-1. 先在 Mac 上把 `phase-5` 推到 GitHub（或合併進 `main` 再推）。
-2. 在 Windows 上：
+`main` 分支包含全部內容，clone 下來就可以直接編譯，不用切換分支：
 
 ```
-git clone git@github.com:grtfou/deskpebble.git
+git clone https://github.com/grtfou/deskpebble.git
 cd deskpebble
-git checkout phase-5
 ```
 
-工作機上沒有 GitHub 的 SSH 金鑰時，改用 `https://github.com/grtfou/deskpebble.git`。
+以後要更新到最新版本，在 `deskpebble` 資料夾裡執行 `git pull`。
 
 ## 3. 編譯
 

@@ -1,7 +1,7 @@
 # DeskPebble 實作計畫書
 
 > 版本：v1（2026-12-14）
-> 狀態：已確認。第 0～2 階段已完成（2026-12-14）；第 3、4 階段實作完成，等待實機確認與 24 小時觀察；第 5 階段程式碼已寫好，等待在 Win10 上編譯與實測（步驟見 `docs/windows-build.md`）；全面程式碼審查見附錄 I。
+> 狀態：已確認。第 0～2 階段已完成（2026-12-14）；第 3、4 階段實作完成，等待實機確認與 24 小時觀察；第 5 階段程式碼已寫好，等待在 Win10 上編譯與實測（步驟見 `docs/windows-build.md`）；全面程式碼審查見附錄 I；入門教學在 `docs/guide/`。
 
 DeskPebble 是常駐在桌面的小工具，只做兩件事：**桌面月曆**和**便條紙**。兩者都可以拖曳到想要的位置，確定後鎖定。整體以「低資源」為優先。
 
@@ -105,8 +105,10 @@ DeskPebble 主程式（Rust）：資料讀寫、系統匣、視窗管理、平�
 
 ```
 deskpebble/
+├─ README.md                     專案介紹與文件目錄
 ├─ docs/implementation-plan.md
 ├─ docs/windows-build.md         Win10 編譯與測試步驟（第 5 階段）
+├─ docs/guide/                   給一般使用者的入門教學：使用說明、Mac 編譯、Win10 編譯
 ├─ package.json / vite.config.ts / tsconfig.json
 ├─ src/                          前端（TypeScript，無框架）
 │  ├─ shared/                    共用：api.ts（包裝 invoke）、theme.css、
