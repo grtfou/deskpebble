@@ -1,0 +1,116 @@
+use std::cell::Cell;
+use std::mem::transmute;
+use std::sync::Once;
+
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+use objc2::{ffi, msg_send, sel, MainThreadMarker};
+use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+use tauri::WebviewWindow;
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGWindowLevelForKey(key: i32) -> i32;
+}
+
+/// `kCGDesktopIconWindowLevelKey` in CGWindowLevel.h.
+const DESKTOP_ICON_LEVEL_KEY: i32 = 18;
+
+/// Puts the window one level above the Finder's desktop icons, on every
+/// Space, and keeps it in place during Mission Control and "click wallpaper
+/// to reveal desktop".
+pub fn pin_to_desktop(window: &WebviewWindow) {
+    let Ok(ptr) = window.ns_window() else {
+        return;
+    };
+    let addr = ptr as usize;
+    let apply = move || {
+        // SAFETY: `addr` is the live NSWindow behind this Tauri window, and
+        // this closure runs on the main thread.
+        let ns_window = unsafe { &*(addr as *const NSWindow) };
+        let level = unsafe { CGWindowLevelForKey(DESKTOP_ICON_LEVEL_KEY) } as isize + 1;
+        ns_window.setLevel(level);
+        ns_window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle,
+        );
+    };
+
+    if MainThreadMarker::new().is_some() {
+        apply();
+    } else {
+        let _ = window.run_on_main_thread(apply);
+    }
+}
+
+thread_local! {
+    /// Set while one of our mouse handlers runs, so `inputContext` answers nil.
+    static SKIP_INPUT_METHOD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Stops WebKit from handing every mouse event in an editable page to the
+/// input method first.
+///
+/// WebKit asks the view's `inputContext` for each mouse event and, in an
+/// editable page, sends the event to the input method
+/// (`-[NSTextInputContext handleEvent:completionHandler:]`), holding the
+/// page's events until it answers. With a 1000 Hz mouse and a third-party
+/// input method that answers slowly, the queue grows to seconds of lag.
+/// The input method only needs mouse events while text is being composed,
+/// so outside of that our handlers make `inputContext` answer nil for the
+/// duration of the call, and WebKit sends the event straight to the page.
+pub fn route_mouse_past_input_method(window: &WebviewWindow) {
+    let _ = window.with_webview(|webview| {
+        static ONCE: Once = Once::new();
+        let view = webview.inner() as *const AnyObject;
+        if view.is_null() {
+            return;
+        }
+        // SAFETY: `view` is the live WKWebView subclass wry made for this
+        // window. The type encodings match WebKit's `-inputContext` (returns
+        // an object) and the NSResponder mouse handlers (one NSEvent, void).
+        ONCE.call_once(|| unsafe {
+            // wry's subclass; its runtime name includes the wry version.
+            let class = (*view).class() as *const AnyClass as *mut AnyClass;
+            let input_context: unsafe extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject =
+                input_context;
+            ffi::class_addMethod(class, sel!(inputContext), transmute(input_context), c"@@:".as_ptr());
+            let mouse: unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) = mouse_event;
+            for name in [sel!(mouseMoved:), sel!(mouseDragged:), sel!(mouseDown:), sel!(mouseUp:)] {
+                ffi::class_addMethod(class, name, transmute(mouse), c"v@:@".as_ptr());
+            }
+        });
+    });
+}
+
+/// The WKWebView implementation of `cmd`, which our added methods override.
+unsafe fn web_view_imp(cmd: Sel) -> Option<Imp> {
+    let method = AnyClass::get(c"WKWebView")?.instance_method(cmd)?;
+    Some(method.implementation())
+}
+
+unsafe extern "C-unwind" fn input_context(this: &AnyObject, cmd: Sel) -> *mut AnyObject {
+    if SKIP_INPUT_METHOD.get() {
+        return std::ptr::null_mut();
+    }
+    match unsafe { web_view_imp(cmd) } {
+        Some(imp) => {
+            let imp: unsafe extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject =
+                unsafe { transmute(imp) };
+            unsafe { imp(this, cmd) }
+        }
+        None => std::ptr::null_mut(),
+    }
+}
+
+unsafe extern "C-unwind" fn mouse_event(this: &AnyObject, cmd: Sel, event: *mut AnyObject) {
+    let Some(imp) = (unsafe { web_view_imp(cmd) }) else {
+        return;
+    };
+    let imp: unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) = unsafe { transmute(imp) };
+    // While composing, clicks must still reach the input method (to commit).
+    let composing: bool = unsafe { msg_send![this, hasMarkedText] };
+    SKIP_INPUT_METHOD.set(!composing);
+    unsafe { imp(this, cmd, event) };
+    SKIP_INPUT_METHOD.set(false);
+}

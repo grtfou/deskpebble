@@ -1,0 +1,59 @@
+:root {
+  --font: -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Segoe UI", sans-serif;
+  --radius: 8px;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: var(--font);
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The visible body of every desktop window. Opacity applies to the
+   background only, so text stays crisp. */
+.panel {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Unlocked mode: dashed outline, a drag strip on top, a resize grip at the
+   bottom-right corner. */
+body.unlocked .panel {
+  outline: 1px dashed rgba(255, 255, 255, 0.55);
+  outline-offset: -1px;
+}
+
+.frame-drag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  cursor: move;
+  z-index: 10;
+}
+
+.frame-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  z-index: 10;
+  background: linear-gradient(135deg, transparent 55%, rgba(255, 255, 255, 0.6) 55%, rgba(255, 255, 255, 0.6) 62%, transparent 62%, transparent 75%, rgba(255, 255, 255, 0.6) 75%, rgba(255, 255, 255, 0.6) 82%, transparent 82%);
+}
+
+body:not(.unlocked) .frame-drag,
+body:not(.unlocked) .frame-resize {
+  display: none;
+}

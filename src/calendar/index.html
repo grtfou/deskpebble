@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DeskPebble 日曆</title>
+    <link rel="stylesheet" href="../shared/theme.css" />
+    <link rel="stylesheet" href="./calendar.css" />
+  </head>
+  <body>
+    <div class="panel calendar" id="panel">
+      <header>
+        <button id="prev" aria-label="上一月">‹</button>
+        <span id="title"></span>
+        <button id="next" aria-label="下一月">›</button>
+      </header>
+      <table id="grid"></table>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

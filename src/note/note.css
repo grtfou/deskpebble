@@ -1,0 +1,31 @@
+.note {
+  --bg-alpha: 1;
+  background: rgba(255, 247, 177, var(--bg-alpha));
+  color: #2b2b2b;
+  padding: 16px 12px 12px;
+}
+
+body.unlocked .note.panel {
+  outline-color: rgba(0, 0, 0, 0.35);
+}
+
+.note .frame-resize {
+  filter: invert(1);
+}
+
+.note-body {
+  height: 100%;
+  overflow-y: auto;
+  outline: none;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  word-break: break-word;
+}
+
+.note-body a {
+  color: #1a5fb4;
+  cursor: pointer;
+}
