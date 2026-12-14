@@ -155,6 +155,8 @@ pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Resul
             .build()?;
         // Clicks and hovering go through to whatever is below.
         window.set_ignore_cursor_events(true)?;
+        // Windows: not in the taskbar or Alt+Tab.
+        crate::desktop::make_tool_window(&window);
     }
     Ok(())
 }

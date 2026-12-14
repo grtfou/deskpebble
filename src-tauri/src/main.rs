@@ -56,6 +56,8 @@ fn main() {
             };
             app.manage(state::AppState::load(&dir)?);
             app.manage(popups::Tooltip::default());
+            // Windows: brings desk windows back after Win+D (backup measure).
+            desktop::watch_show_desktop();
 
             tray::init(app.handle())?;
             window_manager::restore_windows(app.handle())?;

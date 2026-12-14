@@ -1,0 +1,92 @@
+# DeskPebble：在 Windows 10 上編譯與測試
+
+第 5 階段的程式碼（`src-tauri/src/desktop/win.rs`）只會在 Windows 上編譯，Mac 上無法檢查。請照下面的步驟在 Win10 工作機上編譯和測試。如果出現編譯錯誤，把完整的錯誤訊息貼給我就好。
+
+## 1. 安裝編譯環境（只需要做一次）
+
+1. **Visual Studio 2022 Build Tools**（https://visualstudio.microsoft.com/visual-cpp-build-tools/）
+   - 安裝時勾選「使用 C++ 的桌面開發」（Desktop development with C++）。
+   - 右側清單保留預設的 MSVC 和 Windows SDK。
+2. **Rust**（https://rustup.rs）：下載 `rustup-init.exe`，全部用預設選項（MSVC 工具鏈）。
+3. **Node.js 24 LTS**（https://nodejs.org）：前端測試直接執行 TypeScript，需要 24 以上。
+4. **Git for Windows**（如果還沒有裝）。
+5. **WebView2 Runtime**：Win10 通常已經有（「設定 → 應用程式」裡的「Microsoft Edge WebView2 Runtime」）。沒有也沒關係，安裝檔會自動下載。
+
+裝完後開一個新的命令提示字元，確認版本：
+
+```
+rustc --version
+node --version
+```
+
+## 2. 取得程式碼
+
+各階段在各自的分支上，`phase-5` 包含全部內容。
+
+1. 先在 Mac 上把 `phase-5` 推到 GitHub（或合併進 `main` 再推）。
+2. 在 Windows 上：
+
+```
+git clone git@github.com:grtfou/deskpebble.git
+cd deskpebble
+git checkout phase-5
+```
+
+工作機上沒有 GitHub 的 SSH 金鑰時，改用 `https://github.com/grtfou/deskpebble.git`。
+
+## 3. 編譯
+
+在專案資料夾裡依序執行：
+
+```
+npm ci
+npm test
+cd src-tauri
+cargo test
+cd ..
+npm run tauri build -- --bundles nsis
+```
+
+- 第一次編譯會花幾分鐘。
+- 安裝檔：`src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe`。
+- 不想安裝的話，也可以直接執行 `src-tauri\target\release\deskpebble.exe`。
+
+## 4. 測試
+
+- 照計畫書**附錄 B** 逐項測試。
+- 先用測試資料夾，不影響正式資料：
+
+  ```
+  src-tauri\target\release\deskpebble.exe --data-dir=C:\Temp\deskpebble-test
+  ```
+
+- **記憶體**：開日曆和 5 張便條，閒置 1 分鐘後執行：
+
+  ```
+  powershell -ExecutionPolicy Bypass -File scripts\measure-mem.ps1 -Seconds 60
+  ```
+
+  - 便條和日曆沒在使用時，會請 WebView2 降低記憶體用量。想比較差異，可以加上 `--spike-normal-memory` 重開，再量一次。
+- **除錯用參數**：
+  - `--spike-normal-level`：不套用桌面層設定（工具視窗樣式、桌面擁有者），用來判斷問題是不是桌面層造成的。
+  - `--spike-debug`：在視窗上顯示滑鼠事件。
+
+## 5. 檔案位置
+
+| 內容 | 位置 |
+|---|---|
+| 資料檔（事件、便條、設定） | `%APPDATA%\com.deskpebble.desktop\` |
+| 錯誤紀錄 | `%LOCALAPPDATA%\com.deskpebble.desktop\logs\deskpebble.log` |
+| 開機啟動 | 登錄檔 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` 裡的 DeskPebble |
+
+## 6. 回報
+
+請把這些結果傳給我（文字或截圖都可以）：
+
+1. 編譯是否成功；失敗的話，附上完整錯誤訊息。
+2. 附錄 B 每一項的結果，特別是：
+   - 按 Win+D 和工作列最右邊的「顯示桌面」之後，日曆和便條還在不在；
+   - 工作列和 Alt+Tab 裡有沒有出現 DeskPebble 的視窗；
+   - 縮放比例 100%／125%／150% 時，位置和大小是否正確。
+3. `measure-mem.ps1` 的輸出（有加和沒加 `--spike-normal-memory` 各一次）。
+4. 錯誤紀錄檔的內容（如果有的話）。

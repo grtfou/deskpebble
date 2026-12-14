@@ -1,7 +1,7 @@
 # DeskPebble 實作計畫書
 
 > 版本：v1（2026-12-14）
-> 狀態：已確認。第 0～2 階段已完成（2026-12-14）；第 3、4 階段實作完成，等待實機確認與 24 小時觀察。
+> 狀態：已確認。第 0～2 階段已完成（2026-12-14）；第 3、4 階段實作完成，等待實機確認與 24 小時觀察；第 5 階段程式碼已寫好，等待在 Win10 上編譯與實測（步驟見 `docs/windows-build.md`）。
 
 DeskPebble 是常駐在桌面的小工具，只做兩件事：**桌面月曆**和**便條紙**。兩者都可以拖曳到想要的位置，確定後鎖定。整體以「低資源」為優先。
 
@@ -106,6 +106,7 @@ DeskPebble 主程式（Rust）：資料讀寫、系統匣、視窗管理、平�
 ```
 deskpebble/
 ├─ docs/implementation-plan.md
+├─ docs/windows-build.md         Win10 編譯與測試步驟（第 5 階段）
 ├─ package.json / vite.config.ts / tsconfig.json
 ├─ src/                          前端（TypeScript，無框架）
 │  ├─ shared/                    共用：api.ts（包裝 invoke）、theme.css、
@@ -275,7 +276,9 @@ deskpebble/
   - 主要作法：把視窗的擁有者設成桌面視窗（Progman），這是桌面小工具常見的作法。
   - 備案：偵測「顯示桌面」事件後，把視窗重新排回桌面層。
 - **高解析度縮放**：位置存實體像素、尺寸存邏輯像素；在不同縮放比例的螢幕間移動要實測。
-- **WebView2 記憶體**：如果記憶體偏高，把閒置視窗的 WebView2 設成低記憶體模式（`MemoryUsageTargetLevel = Low`）。
+- **WebView2 記憶體**：日曆和便條沒在使用（沒有焦點）時，把 WebView2 設成低記憶體模式（`MemoryUsageTargetLevel = Low`），取得焦點時恢復正常。加上 `--spike-normal-memory` 可以關掉，用來比較。
+- **Win+D 備案的做法**：監聽「前景視窗改變」；桌面（`WorkerW`／`Progman`）變成前景時，把被縮小或隱藏的日曆和便條顯示回來（使用者從選單「隱藏全部」時除外）。
+- **hover 浮窗**：同樣加上工具視窗樣式，不出現在工作列和 Alt+Tab。
 - **相依元件**：WebView2 Runtime 在 Win10 上通常已經有；沒有的話，安裝檔會自動下載。
 - Windows 專屬的程式碼全部放在 `desktop/win.rs`，在 Mac 上無法實際編譯和測試。
 
@@ -493,7 +496,7 @@ deskpebble/
 ## 10. 需要你配合的事項
 
 1. **第 0 階段開始前**：同意我在專案裡安裝前端套件（npm）和 Tauri CLI。（已同意，2026-12-14）
-2. **Win10 工作機的編譯環境**（第 5 階段）：需要安裝 Node.js、Rust（rustup）、Visual Studio Build Tools（C++ 桌面開發）。WebView2 Runtime 在 Win10 上通常已經有。到時我會整理安裝步驟。
+2. **Win10 工作機的編譯環境**（第 5 階段）：需要安裝 Node.js、Rust（rustup）、Visual Studio Build Tools（C++ 桌面開發）。WebView2 Runtime 在 Win10 上通常已經有。安裝與編譯步驟見 `docs/windows-build.md`。
 3. **Win10 實測**：照附錄 B 逐項測試、執行量測腳本，然後回報結果（截圖或文字都可以）。
 
 ---
@@ -703,3 +706,22 @@ deskpebble/
 - 附錄 A 的 Mac 手動測試清單（第 0～3 階段已確認過的項目可以快速帶過）；
 - 選單列：「隱藏全部／顯示全部」「開機時啟動」（打勾後重新開機或登出再登入，確認會自動啟動）；
 - 24 小時常駐：隔天再跑一次 `scripts/measure-mem.sh`，記憶體沒有明顯成長。
+
+## 附錄 H：第 5 階段結果紀錄
+
+### 實作內容
+- `desktop/win.rs`：
+  - 工具視窗樣式（`WS_EX_TOOLWINDOW`、去掉 `WS_EX_APPWINDOW`）：不出現在工作列和 Alt+Tab；
+  - 擁有者設成桌面視窗（Progman）：Win+D、「顯示桌面」不會藏起來；
+  - Win+D 備案：桌面變成前景時，把被縮小或隱藏的日曆和便條顯示回來；
+  - WebView2 低記憶體模式：沒有焦點時設成 Low，取得焦點時恢復 Normal；
+  - 所有 Win32 呼叫都在主執行緒上執行。
+- 高解析度縮放：位置存實體像素、尺寸存邏輯像素（第 1 階段起就是這樣），Tauri 預設會依每個螢幕的縮放比例處理；需要在 Win10 實測。
+- `scripts/measure-mem.ps1`：加總主程式和所有 WebView2 子程序的記憶體（工作管理員的「記憶體（私人工作集）」），可加上 `-Seconds 60` 量 CPU 平均。
+- `docs/windows-build.md`：Win10 安裝編譯環境、取得程式碼、編譯、測試、回報的步驟。
+- 新增 Windows 專用相依套件 `windows` 0.62、`webview2-com` 0.39（和 Tauri 用的版本相同，視窗代碼和 WebView2 型別才能共用）。
+
+### 驗證狀況
+- Mac 上的 Rust 測試 25 項、前端測試 29 項全部通過；Windows 專用的程式碼在 Mac 上不會編譯。
+- 這台 Mac 的 Rust 是 Homebrew 版，沒有 rustup，無法安裝 Windows 的標準函式庫來做型別檢查。所以 `win.rs` 用到的每個 API，都已經對照本機下載的 `windows` 0.62.2、`webview2-com` 0.39.1、`tauri` 2.13.1 原始碼確認過函式簽章。
+- **待你在 Win10 上編譯與實測**（附錄 B），並回報 `measure-mem.ps1` 的數字。

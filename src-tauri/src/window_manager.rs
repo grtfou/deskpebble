@@ -203,13 +203,26 @@ fn create_desk_window(
         crate::desktop::pin_to_desktop(&window);
     }
     crate::desktop::track_mouse_in_background(&window);
+    // Windows: WebView2 uses less memory while a desk window is not in use.
+    // `--spike-normal-memory` turns this off, to compare.
+    let low_memory = cfg!(windows) && !has_flag("--spike-normal-memory");
+    if low_memory {
+        crate::desktop::set_low_memory(&window, true);
+    }
 
     let saver = app.state::<GeometrySaver>().sender();
     let name = label.to_string();
-    window.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+    let handle = app.clone();
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
             let _ = saver.send(name.clone());
         }
+        tauri::WindowEvent::Focused(focused) if low_memory => {
+            if let Some(window) = handle.get_webview_window(&name) {
+                crate::desktop::set_low_memory(&window, !focused);
+            }
+        }
+        _ => {}
     });
 
     window.show()?;

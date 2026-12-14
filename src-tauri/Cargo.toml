@@ -23,6 +23,11 @@ objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-foundation = "0.3"
 
+[target.'cfg(windows)'.dependencies]
+# Same versions as Tauri's, so window handles and WebView2 types match.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility"] }
+webview2-com = "0.39"
+
 [profile.release]
 opt-level = "s"
 lto = true
