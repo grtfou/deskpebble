@@ -4,7 +4,7 @@ English | [繁體中文](handoff.zh-TW.md)
 
 The current state of work, for the next agent. How to read and update it is in CLAUDE.md. Keep it short and current: replace "Done this round" each time, and delete what no longer matters.
 
-**Last updated:** 2026-12-15 06:16 (UTC+8)
+**Last updated:** 2026-12-15 06:52 (UTC+8)
 
 ## Status
 
@@ -12,14 +12,13 @@ The current state of work, for the next agent. How to read and update it is in C
 - Tests pass on macOS (checked 2026-12-15): 26 Rust (`cargo test`), 29 frontend (`npm test`).
 - Confirmed by the user in the real app: phases 0–2. macOS resources (plan appendix G): 92.2 MB, CPU 0.01%, 1.79 s until 6 windows show.
 - The user runs DeskPebble every day from `/Applications/DeskPebble.app`, with their real data.
-- Two pull requests wait for the user: #1 (`docs/ai-handoff`: CLAUDE.md, doc/, the Stop hook) and the one from `docs/english-versions` (this round; it contains #1's commits too).
+- Pull requests #1 (AI handoff docs, Stop hook) and #2 (English versions of the older documents) are merged into `main` (3f278d4).
 
 ## Done this round
 
-- **Git history rewritten** (2026-12-15). Earlier commits named a commercial calendar app, a mouse model and an input method in `docs/implementation-plan.md` and `src/calendar/calendar.css`. `git filter-branch` reworded them in every commit of `main` and `docs/ai-handoff`; no commit message changed. Both branches were force-pushed: `main` is now 36fe012. A backup of the old history is in `.git/backup-before-rewrite.bundle` (local only).
-- **English versions of the old documents.** README.md, docs/guide/using.md, build-mac.md, build-windows.md, docs/windows-build.md and docs/implementation-plan.md were renamed to `name.zh-TW.md` (content unchanged), and new English `name.md` files were written. Every pair has the same headings and a language-switch line at the top; Chinese files link to Chinese files, English to English. English documents quote the app's Chinese labels with their meaning in brackets.
-- `docs/implementation-plan.md` (+ copy): section 3.3 now lists `CLAUDE.md` and `doc/`, and says each document has both versions.
-- `doc/project.md` (+ copy): the "Chinese only" notes are gone; a new rule says how English documents quote Chinese interface labels; "Other documents" lists README.md and says the English versions were added on 2026-12-15.
+- Merged pull request #1 (merge commit 8375eed), then #2 (3f278d4), into `main`, with the user's go-ahead. Local `main` is pulled and matches GitHub.
+- Before that, in #2: English versions of README.md, docs/guide/ and docs/ (the Chinese originals are now `name.zh-TW.md`); git history rewritten so no commit names a product (`main` before the merges: 36fe012).
+- The branches `docs/ai-handoff` and `docs/english-versions` still exist, locally and on GitHub.
 
 ## Blockers / known issues
 
@@ -31,10 +30,10 @@ The current state of work, for the next agent. How to read and update it is in C
 
 ## Next Steps
 
-1. **Merge the pull requests.** Run `gh pr list`. Ask the user whether to merge (merging is the user's call): #1 first, then the `docs/english-versions` one; or that one alone, since it holds #1's commits too. After merging, switch to `main` and pull. Once the user is happy with the rewritten history, `.git/backup-before-rewrite.bundle` can be deleted (ask first).
-2. **Windows build (phase 5).** First the Windows PC's clone must match the rewritten history (see Blockers). Then ask the user for the result of the Windows 10 build. Steps are in docs/windows-build.md; compile errors will point into `src-tauri/src/desktop/win.rs`. Then go through plan appendix B with the user, and record the `scripts/measure-mem.ps1` numbers in plan appendix H.
-3. **macOS checks (phases 3–4, plan appendix A).** Ask the user to check: the note right-click menu (Bold, Set link, Remove link, Paper color; built in `show_note_menu`, `src-tauri/src/commands.rs`); clicking a link opens the browser; the tray menu (note opacity, Hide all / Show all, Start at login; `src-tauri/src/tray.rs`); a 24-hour run (`scripts/measure-mem.sh deskpebble 60`, memory should not keep growing). Fix what fails; record results in plan appendix G.
-4. **After both pass,** the user picks the next feature (v2 candidates: recurring events, reminders, `.ics` import/export).
+1. **Windows build (phase 5).** First the Windows PC's clone must match the rewritten history (see Blockers). Then ask the user for the result of the Windows 10 build. Steps are in docs/windows-build.md; compile errors will point into `src-tauri/src/desktop/win.rs`. Then go through plan appendix B with the user, and record the `scripts/measure-mem.ps1` numbers in plan appendix H.
+2. **macOS checks (phases 3–4, plan appendix A).** Ask the user to check: the note right-click menu (Bold, Set link, Remove link, Paper color; built in `show_note_menu`, `src-tauri/src/commands.rs`); clicking a link opens the browser; the tray menu (note opacity, Hide all / Show all, Start at login; `src-tauri/src/tray.rs`); a 24-hour run (`scripts/measure-mem.sh deskpebble 60`, memory should not keep growing). Fix what fails; record results in plan appendix G.
+3. **After both pass,** the user picks the next feature (v2 candidates: recurring events, reminders, `.ics` import/export).
+4. **Cleanup, when the user agrees:** delete the merged branches `docs/ai-handoff` and `docs/english-versions`, and `.git/backup-before-rewrite.bundle` (the old history's backup).
 
 ## Environment notes (the developer's Intel Mac)
 

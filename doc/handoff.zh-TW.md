@@ -4,7 +4,7 @@
 
 目前的工作狀態，給下一個接手的 AI。怎麼讀、怎麼更新寫在 CLAUDE.md。保持簡短、只寫目前的狀況：「本輪已完成」每次都整段換掉，不再重要的內容就刪掉。
 
-**最後更新：** 2026-12-15 06:16（UTC+8）
+**最後更新：** 2026-12-15 06:52（UTC+8）
 
 ## 目前狀況
 
@@ -12,14 +12,13 @@
 - macOS 上的測試全部通過（2026-12-15 確認）：Rust 26 項（`cargo test`）、前端 29 項（`npm test`）。
 - 使用者已在實際程式中確認：第 0～2 階段。macOS 資源（計畫書附錄 G）：92.2 MB、CPU 0.01%、1.79 秒內顯示 6 個視窗。
 - 使用者每天從 `/Applications/DeskPebble.app` 執行 DeskPebble，用的是真正的資料。
-- 有兩個 pull request 等使用者處理：#1（`docs/ai-handoff`：CLAUDE.md、doc/、Stop hook），以及從 `docs/english-versions` 開的那一個（本輪；它也包含 #1 的 commit）。
+- Pull request #1（AI 交接文件、Stop hook）和 #2（舊文件的英文版）都已合併到 `main`（3f278d4）。
 
 ## 本輪已完成
 
-- **改寫了 git 歷史**（2026-12-15）。之前的 commit 在 `docs/implementation-plan.md` 和 `src/calendar/calendar.css` 裡提到一款商業月曆軟體、一款滑鼠型號和一個輸入法。用 `git filter-branch` 把 `main` 和 `docs/ai-handoff` 每個 commit 裡的這些字改掉；commit 訊息都沒有變。兩個分支都已強制推送（force-push）：`main` 現在是 36fe012。舊歷史的備份在 `.git/backup-before-rewrite.bundle`（只在本機）。
-- **舊文件補上英文版。** README.md、docs/guide/using.md、build-mac.md、build-windows.md、docs/windows-build.md、docs/implementation-plan.md 改名成 `name.zh-TW.md`（內容不變），另外寫了新的英文 `name.md`。每一對的標題都一樣，最上面都有切換語言的連結；中文檔連到中文檔，英文檔連到英文檔。英文文件引用 App 的中文介面文字時，會在括號裡附上意思。
-- `docs/implementation-plan.md`（＋中文版）：3.3 節加上 `CLAUDE.md` 和 `doc/`，並說明每份文件都有兩種語言版本。
-- `doc/project.md`（＋中文版）：拿掉「只有中文」的說明；新增一條規則，說明英文文件怎麼引用中文介面文字；「其他文件」加上 README.md，並註明英文版是 2026-12-15 補上的。
+- 經使用者同意，先把 pull request #1 合併到 `main`（merge commit 8375eed），再合併 #2（3f278d4）。本機的 `main` 已經 pull，和 GitHub 一致。
+- 在這之前（#2 的內容）：README.md、docs/guide/、docs/ 補上英文版（原本的中文版現在是 `name.zh-TW.md`）；改寫了 git 歷史，所有 commit 都不再提到產品名稱（合併前的 `main` 是 36fe012）。
+- `docs/ai-handoff` 和 `docs/english-versions` 兩個分支還在，本機和 GitHub 上都有。
 
 ## 卡關點／已知問題
 
@@ -31,10 +30,10 @@
 
 ## Next Steps
 
-1. **合併 pull request。** 執行 `gh pr list`。問使用者要不要合併（合併由使用者決定）：先合併 #1，再合併 `docs/english-versions` 那一個；或只合併後者，因為它也包含 #1 的 commit。合併後切回 `main` 並 pull。使用者確認改寫後的歷史沒問題後，可以刪掉 `.git/backup-before-rewrite.bundle`（先問過使用者）。
-2. **Windows 編譯（第 5 階段）。** 先讓 Windows 電腦上的 clone 對上改寫後的歷史（見「卡關點／已知問題」）。然後問使用者在 Windows 10 上編譯的結果。步驟在 docs/windows-build.md；編譯錯誤會指到 `src-tauri/src/desktop/win.rs`。接著和使用者一起跑完計畫書附錄 B，並把 `scripts/measure-mem.ps1` 的數字記到計畫書附錄 H。
-3. **macOS 測試（第 3～4 階段，計畫書附錄 A）。** 請使用者測試：便條右鍵選單（粗體、設定連結、移除連結、紙張顏色；在 `src-tauri/src/commands.rs` 的 `show_note_menu` 建立）；點連結會開瀏覽器；系統匣選單（便條背景不透明度、隱藏全部／顯示全部、開機時啟動；`src-tauri/src/tray.rs`）；24 小時常駐（`scripts/measure-mem.sh deskpebble 60`，記憶體不應該持續成長）。修正沒通過的項目；結果記到計畫書附錄 G。
-4. **兩邊都通過後，** 由使用者決定接下來做什麼（第二版候選：重複事件、到時間提醒、`.ics` 匯入匯出）。
+1. **Windows 編譯（第 5 階段）。** 先讓 Windows 電腦上的 clone 對上改寫後的歷史（見「卡關點／已知問題」）。然後問使用者在 Windows 10 上編譯的結果。步驟在 docs/windows-build.md；編譯錯誤會指到 `src-tauri/src/desktop/win.rs`。接著和使用者一起跑完計畫書附錄 B，並把 `scripts/measure-mem.ps1` 的數字記到計畫書附錄 H。
+2. **macOS 測試（第 3～4 階段，計畫書附錄 A）。** 請使用者測試：便條右鍵選單（粗體、設定連結、移除連結、紙張顏色；在 `src-tauri/src/commands.rs` 的 `show_note_menu` 建立）；點連結會開瀏覽器；系統匣選單（便條背景不透明度、隱藏全部／顯示全部、開機時啟動；`src-tauri/src/tray.rs`）；24 小時常駐（`scripts/measure-mem.sh deskpebble 60`，記憶體不應該持續成長）。修正沒通過的項目；結果記到計畫書附錄 G。
+3. **兩邊都通過後，** 由使用者決定接下來做什麼（第二版候選：重複事件、到時間提醒、`.ics` 匯入匯出）。
+4. **清理（使用者同意後）：** 刪掉已經合併的分支 `docs/ai-handoff` 和 `docs/english-versions`，以及 `.git/backup-before-rewrite.bundle`（舊歷史的備份）。
 
 ## 環境備註（開發用的 Intel Mac）
 
