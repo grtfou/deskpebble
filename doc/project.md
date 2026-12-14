@@ -35,7 +35,7 @@ Candidates for v2: recurring events, reminders, `.ics` import and export.
 
 **Documents**
 - Every document has an English version (`name.md`) and a Traditional Chinese version (`name.zh-TW.md`) with the same content. Write the English one first, then the Chinese copy. AI agents read only the English version.
-- Documents written before 2026-12-15 are Chinese only: README.md, docs/guide/, docs/implementation-plan.md, docs/windows-build.md.
+- The app shows its interface in Traditional Chinese. English documents quote a label in Chinese, then give its meaning: "鎖定位置" (Lock position).
 
 **Git**
 - Commits, merge commits and pull requests: English title, Traditional Chinese body.
@@ -93,7 +93,7 @@ src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input chec
 tests/              frontend unit tests (Node's built-in test runner)
 scripts/            measure-mem.sh + memreport.swift (macOS), measure-mem.ps1 (Windows)
 doc/                project.md, handoff.md (for AI agents), each with a .zh-TW.md copy
-docs/               plan, Windows build steps, beginner guides (Chinese only)
+docs/               plan, Windows build steps, beginner guides
 .claude/            settings.json + hooks/check-docs.sh (Stop hook, see CLAUDE.md)
 ```
 
@@ -117,8 +117,11 @@ npm run tauri build -- --bundles nsis   # Windows: installer
 scripts/measure-mem.sh deskpebble 60    # macOS: memory and CPU over 60 s
 ```
 
-## Other documents (Traditional Chinese only)
+## Other documents
 
+Each one also has a Traditional Chinese copy (`name.zh-TW.md`). They were first written in Chinese; the English versions were added on 2026-12-15.
+
+- README.md: what DeskPebble is, links to the documents below, developer commands.
 - docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase (appendices C–I).
 - docs/windows-build.md: steps to build, test and report on Windows 10.
 - docs/guide/: beginner guides (using.md, build-mac.md, build-windows.md).

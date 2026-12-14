@@ -1,0 +1,282 @@
+# How to use DeskPebble
+
+English | [繁體中文](using.zh-TW.md)
+
+This guide shows you how to use DeskPebble.
+
+Don't have DeskPebble yet? First follow [Build on a Mac](build-mac.md) or [Build on Windows 10](build-windows.md) to make it.
+
+## Contents
+
+1. [Open DeskPebble](#1-open-deskpebble)
+2. [Find the DeskPebble icon](#2-find-the-deskpebble-icon)
+3. [Move, resize and lock](#3-move-resize-and-lock)
+4. [Read the calendar](#4-read-the-calendar)
+5. [Write down events](#5-write-down-events)
+6. [Write notes](#6-write-notes)
+7. [Make the background see-through](#7-make-the-background-see-through)
+8. [Hide everything for a while](#8-hide-everything-for-a-while)
+9. [Open automatically at startup](#9-open-automatically-at-startup)
+10. [Quit DeskPebble](#10-quit-deskpebble)
+11. [Where your data is kept](#11-where-your-data-is-kept)
+12. [Not available yet](#12-not-available-yet)
+
+---
+
+## 1. Open DeskPebble
+
+- **Mac**: open the Applications folder and double-click **DeskPebble**.
+- **Windows**: click Start in the bottom-left corner, find **DeskPebble** and click it.
+
+The first time you open it, a dark calendar appears in the top-left corner of the screen.
+
+> **Tips**
+> - DeskPebble is a small tool that lives on the desktop, so it has no icon in the Mac Dock or the Windows taskbar. This is normal.
+> - Only one DeskPebble can run at a time. Opening it again while it is running does not start a second one.
+
+## 2. Find the DeskPebble icon
+
+Most features are in the menu of the small DeskPebble icon.
+
+- **Mac**: on the right side of the bar at the very top of the screen (the menu bar).
+- **Windows**: in the bottom-right corner of the screen, next to the clock. If you can't find it, click the small "**^**" arrow there: the icon may be hidden inside. You can drag it out so it is easier to find next time.
+
+Click the icon and this menu appears (the app shows the Chinese labels; the English meaning is on the right):
+
+```
+新增便條                    New note
+──────────────────
+鎖定位置                    Lock position
+隱藏全部                    Hide all
+日曆背景不透明度  ▸          Calendar background opacity
+便條背景不透明度  ▸          Note background opacity
+──────────────────
+開機時啟動                  Start at login
+結束 DeskPebble             Quit DeskPebble
+```
+
+## 3. Move, resize and lock
+
+The calendar and the notes have two states:
+
+| State | What it looks like | What you can do |
+|---|---|---|
+| **Unlocked** | A dashed border around the window, and a "🔒 固定位置" (Lock position) button in the bottom-left corner | Move and resize |
+| **Locked** | No dashed border | You can't move or resize, but you can still click dates and write notes |
+
+When you first open it, it is **unlocked**.
+
+**Move a window**
+
+1. Point the mouse at the **strip along the top** of the window.
+2. Hold down the left mouse button and drag to where you want it.
+3. Let go of the mouse button.
+
+**Resize**
+
+1. Point the mouse at the **bottom-right corner** of the window.
+2. Hold down the left mouse button and drag: the window grows or shrinks. The calendar's text grows and shrinks with it.
+
+**Lock**
+
+Click "**🔒 固定位置**" (Lock position) in the bottom-left corner of a window. All the calendars and notes lock together.
+
+**Unlock**
+
+Click the icon, then click "**鎖定位置**" (Lock position) to remove the check mark in front of it.
+
+> **Tip**: when you add a note, DeskPebble unlocks automatically, so you can first put the new note where you want it. When it's in place, remember to click "🔒 固定位置" again.
+
+DeskPebble remembers where each window is and how big it is, so next time it opens in the same place. If you unplug an external screen, the windows that were on it move back to the main screen by themselves the next time you open DeskPebble (or click "Show all").
+
+## 4. Read the calendar
+
+```
+┌──────────────────────────┐
+│  ‹    2026 年 12 月    ›  │
+│ 日  一  二  三  四  五  六 │
+│     1   2   3   4   5   6 │
+│  7  8   9  10  11  12  13 │
+│ (14)15  16• 17  18  19  20 │   ( ) = today   • = has events
+│ 21 22  23  24• 25  26  27 │
+│ 28 29  30  31   1   2   3 │
+└──────────────────────────┘
+```
+
+- Click **‹** for the previous month and **›** for the next month.
+- Click "**2026 年 12 月**" (December 2026) in the middle to go back to this month.
+- **Today's** date has a round colored background.
+- The **Sunday** column (日) has red text.
+- The small numbers on the far left are **week numbers**: the week that holds 1 January is week 1.
+- Dates from the previous and next month are lighter. You can click them too.
+- **Dates with events** have a small mark. Rest the mouse on one for a moment, and that day's events pop up next to it.
+
+## 5. Write down events
+
+**Add an event**
+
+1. **Click a date** on the calendar. A small window opens next to it, titled with the date, such as "2026 年 12 月 14 日的事件" (events on 14 December 2026).
+2. Fill in:
+   - **Title** (required): for example "Hand in art homework".
+   - **Time** (optional): leave it empty for "all day".
+   - **Note** (optional): if you want to write more, it can be several lines.
+3. Click "**儲存**" (Save), or press **Enter** on the keyboard.
+
+> **Tip**: pressing Enter in the "Note" box starts a new line instead of saving. Click the "儲存" (Save) button then.
+
+**Change an event**
+
+The top of the small window lists all of that day's events. Click the one you want to change, change it, then click "**儲存**" (Save).
+
+**Add another event on the same day**
+
+Click "**＋ 新增事件**" (+ New event).
+
+**Delete an event**
+
+1. Click the event you want to delete.
+2. Click "**刪除**" (Delete). The button changes to "**確定刪除？**" (Really delete?).
+3. Click it again within 3 seconds, and the event is deleted.
+
+A deleted event **can't be brought back**, so think before you click.
+
+**Close the small window**
+
+Click "**關閉**" (Close), or press **Esc** in the top-left corner of the keyboard.
+
+## 6. Write notes
+
+**Add a note**
+
+Click the icon, then click "**新增便條**" (New note). A yellow note appears a little above the middle of the screen. Just start typing.
+
+Notes **save automatically**. You don't need to click save.
+
+**Make words bold**
+
+1. Select (highlight) the words with the mouse.
+2. Press the shortcut:
+   - **Mac**: ⌘ Command + B
+   - **Windows**: Ctrl + B
+
+Select bold words and press it again to make them normal.
+
+> **Tip**: notes have no title field. If you want a title, make the first line bold.
+
+**Add web links**
+
+- Type a web address that starts with `http://` or `https://`, then press Space or Enter: the address becomes a link.
+- A pasted web address becomes a link right away.
+- To turn some words into a link:
+  1. Select the words.
+  2. Press **⌘ Command + K** (Mac) or **Ctrl + K** (Windows).
+  3. Type the address (for example `example.com`; you can leave out the `https://` at the front).
+  4. Click "**確定**" (OK) or press Enter.
+
+**Open a link**
+
+Just click the link, and it opens in your browser.
+
+**Change the words inside a link**
+
+Clicking a link opens the web page, so first click just next to the link, then use the arrow keys to move the cursor into it, and type.
+
+**Right-click menu**
+
+Right-click a note to see these choices:
+
+- 粗體 (Bold)
+- 設定連結… (Set link…)
+- 移除連結 (Remove link; only shown when the cursor is on a link)
+- 紙張顏色 (Paper color)
+- 新增便條 (New note)
+- 刪除便條… (Delete note…)
+
+> Mac trackpad: click with two fingers together to right-click.
+
+**Change the paper color**
+
+Right-click → "**紙張顏色**" (Paper color) → pick a color: yellow, green, pink, purple, blue, orange, gray, dark gray.
+
+**Delete a note**
+
+Right-click → "**刪除便條…**" (Delete note…) → click "**刪除**" (Delete).
+
+A deleted note **can't be brought back**, so think before you click.
+
+## 7. Make the background see-through
+
+1. Click the icon.
+2. Choose "**日曆背景不透明度**" (Calendar background opacity) or "**便條背景不透明度**" (Note background opacity).
+3. Pick a number: 100% (not see-through), 90%, 80%, 70%, 60%, 50%.
+
+The smaller the number, the more see-through the background, and the more of your wallpaper shows behind it. Only the background changes; the text stays just as clear.
+
+## 8. Hide everything for a while
+
+Click the icon → "**隱藏全部**" (Hide all), and the calendar and notes all hide.
+
+To bring them back: click the icon → "**顯示全部**" (Show all).
+
+## 9. Open automatically at startup
+
+Click the icon → "**開機時啟動**" (Start at login). When a check mark appears in front of it, you're done. Click it again to turn it off.
+
+> **Mac tip**: open DeskPebble from the Applications folder first, then turn on this option. When the computer starts, the DeskPebble that opens is "the copy that turned this option on".
+
+## 10. Quit DeskPebble
+
+Click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
+
+DeskPebble saves your notes first, then quits.
+
+## 11. Where your data is kept
+
+Events, notes and settings are all kept on your own computer. **Nothing is uploaded to the internet.**
+
+| Computer | Folder |
+|---|---|
+| Mac | `~/Library/Application Support/com.deskpebble.desktop/` |
+| Windows | `%APPDATA%\com.deskpebble.desktop\` |
+
+The folder holds these files:
+
+| File | What's inside |
+|---|---|
+| `events.json` | Events |
+| `notes.json` | Notes |
+| `settings.json` | Window positions, opacity, whether it is locked |
+| `*.json.bak` | Backups DeskPebble makes by itself |
+
+**Open this folder**
+
+- **Mac**:
+  1. Click the desktop so Finder is in front.
+  2. In the menu at the top, choose Go → Go to Folder… (or press ⇧ Shift + ⌘ Command + G).
+  3. Paste `~/Library/Application Support/com.deskpebble.desktop/` and press Enter.
+- **Windows**:
+  1. Press **Win + R** (Win is the key with the Windows logo).
+  2. Paste `%APPDATA%\com.deskpebble.desktop` and press Enter.
+
+> When you first open DeskPebble and haven't added or moved anything yet, this folder may not exist. This is normal.
+
+**Make your own backup**
+
+1. Quit DeskPebble first (section 10).
+2. Copy the whole folder to a USB drive or another safe place.
+
+**Put a backup back**
+
+1. Quit DeskPebble first.
+2. Copy the backed-up files back into the folder above (if the folder doesn't exist, create it yourself, with exactly the same name).
+3. Open DeskPebble again.
+
+## 12. Not available yet
+
+These features don't exist yet:
+
+- Events that repeat automatically every week or month
+- Pop-up reminders when the time comes
+- Syncing your data between two computers
+- The lunar calendar and public holidays
+- Italic, underline and bulleted lists in notes

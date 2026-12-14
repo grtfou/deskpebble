@@ -1,0 +1,755 @@
+# DeskPebble implementation plan
+
+English | [繁體中文](implementation-plan.zh-TW.md)
+
+> Version: v1 (2026-12-14)
+> Status: confirmed. Phases 0–2 are done (2026-12-14). Phases 3 and 4 are implemented and await confirmation in the real app and a 24-hour observation. The phase 5 code is written and awaits a build and tests on Win10 (steps in `docs/windows-build.md`). The full code review is in appendix I; beginner guides are in `docs/guide/`.
+>
+> The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
+
+DeskPebble is a small tool that stays on the desktop and does only two things: a **desktop calendar** and **sticky notes**. Both can be dragged where you want them and locked once they're in place. Low resource use comes first throughout.
+
+---
+
+## 1. Scope
+
+### 1.1 Features in v1
+
+**Calendar**
+- One month in a grid, weeks start on Sunday; today is highlighted.
+- Small week numbers on the left of each week (the week that holds 1 January is week 1).
+- The title bar switches to the previous or next month; clicking the title goes back to this month.
+- Clicking a date opens the event editor, where you can add, change and delete events; a day can have several.
+- Dates with events show a small mark; resting the mouse on one for about 0.3 s pops up that day's list of events.
+- Event fields: title (required), time (optional), note (optional).
+
+**Sticky notes**
+- Any number of notes, each its own window; **no title field**: use bold if you need a title.
+- 8 paper colors.
+- **Bold** and **links**:
+  - A typed or pasted `http(s)://` address becomes a link automatically.
+  - Select text and press Cmd/Ctrl + K to set a link address.
+  - Clicking a link opens it in the default browser.
+- Autosave; asks before deleting.
+
+**Shared**
+- Drag to move, resize, then "lock position".
+- Adjustable background opacity, set separately for the calendar and the notes.
+- Tray menu: the menu bar icon on Mac, the notification area icon on Windows.
+- Start at login.
+- Platforms: macOS (Intel) and Windows 10.
+
+### 1.2 Not in v1
+- Lunar calendar, public holidays
+- Light and dark themes (one fixed look)
+- Sync, code signing, notarization, public release
+- Italics, underline and lists in notes
+- Recurring events, reminders at a set time (v2 candidates)
+
+---
+
+## 2. Decision log
+
+| Item | Decision | Source |
+|---|---|---|
+| Tech | Tauri 2 (Rust + the system WebView), one codebase | You confirmed |
+| Platforms | macOS (Intel) + Windows 10; finish on the Mac first, then test on Win10 | You confirmed |
+| Event fields | Title, time (optional), note (optional) | You confirmed |
+| Lunar calendar / public holidays | Not done | You confirmed |
+| Note format | Bold + clickable links, no title field | You confirmed |
+| Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
+| Look | Dark, semi-transparent style, no themes, weeks start on Sunday, adjustable opacity | You confirmed |
+| Week numbers | A small week number on the left of each week; the week that holds 1 January is week 1 (the row that spans the new year counts as week 1 of the new year) | You asked for week numbers; the counting method is a default and can change to ISO 8601 |
+| Sync / release | Not done, for your own use only | You confirmed |
+| Set link text (Cmd/Ctrl + K) | Done | Default, can change |
+| Clicking a link | A single click opens the browser | Default, can change |
+| Pasted content | Always pasted as plain text (addresses still become links), so no other formatting comes in | Default, can change |
+| Settings | No settings window; opacity and start at login are in the tray menu | Default, can change |
+| Visual assets | All designed ourselves; no images from other software | Default |
+| Frontend | TypeScript + Vite, **no framework such as React**, because every window loads its own copy | Default |
+
+---
+
+## 3. Architecture
+
+### 3.1 Processes and windows
+
+```
+DeskPebble main program (Rust): data, tray, window management, platform settings
+ ├─ calendar        calendar window (always open)
+ ├─ note-<id> × N   note windows (always open, one per note)
+ ├─ tooltip         hover popup (made on the first hover, then hidden and reused)
+ └─ editor          event editor (made when a date is clicked, destroyed when closed)
+```
+
+Each window is a WebView, that is, a separate web process. Measured on this Mac, each extra window adds about 8.5 MB. So:
+- **Only the calendar and the notes stay open.**
+- The editor is destroyed after use, giving the memory back.
+- The popup is made only once and reused, so a hover doesn't start a new process each time (which would be slow).
+
+### 3.2 Data flow
+
+- **Rust is the only source of data.** The frontend reads and writes through Tauri commands and never touches files.
+- After a change, Rust emits an event so the affected windows redraw. For example, after an event is saved, the calendar window is told to update its marks.
+- Main commands:
+
+| Command | Purpose |
+|---|---|
+| `list_events(from, to)` | Get the events in a date range (both ends included); the calendar passes the first and last day of its grid |
+| `save_event(event)` / `delete_event(id)` | Add, change, delete events |
+| `open_editor(date)` | Open or focus the event editor |
+| `show_tooltip(date, rect)` / `hide_tooltip()` | Show or hide the hover popup |
+| `tooltip_ready()` / `place_tooltip(seq, w, h)` | The popup page gets its content after it loads; after layout it reports its size, and Rust positions and shows it |
+| `create_note()` / `show_note_menu(id, inLink)` | Add a note; show a note's right-click menu (bold, links, paper color, new and delete all go through the menu) |
+| `get_note(id)` / `save_note_content(id, md)` | Read and write a note's content (the paper color is changed from the right-click menu) |
+| `open_link(url)` | Open a link in the default browser; accepts only http, https and mailto |
+| `get_settings()` / `set_locked(bool)` | Settings (opacity is changed only from the tray menu, so it needs no command) |
+
+### 3.3 Project layout
+
+```
+deskpebble/
+├─ README.md                     project introduction and list of documents
+├─ CLAUDE.md, doc/               instructions, project overview and handoff for AI agents
+├─ docs/implementation-plan.md
+├─ docs/windows-build.md         Win10 build and test steps (phase 5)
+├─ docs/guide/                   beginner guides for everyday users: user guide, Mac build, Win10 build
+│                                (each document also has a Traditional Chinese copy, name.zh-TW.md)
+├─ package.json / vite.config.ts / tsconfig.json
+├─ src/                          frontend (TypeScript, no framework)
+│  ├─ shared/                    shared: api.ts (wraps invoke), theme.css,
+│  │                             markdown.ts (note format), dates.ts (month grid),
+│  │                             frame.ts (drag / resize / lock UI)
+│  ├─ calendar/  index.html main.ts calendar.css
+│  ├─ note/      index.html main.ts note.css
+│  ├─ editor/    index.html main.ts editor.css
+│  └─ tooltip/   index.html main.ts tooltip.css
+├─ src-tauri/
+│  ├─ Cargo.toml / tauri.conf.json / capabilities/default.json / icons/
+│  └─ src/
+│     ├─ main.rs                 startup, plugin registration
+│     ├─ model.rs                data types, input checks
+│     ├─ state.rs                the only copy of the data, in memory; saves on change
+│     ├─ store.rs                JSON read/write, atomic writes, backups, version upgrades
+│     ├─ commands.rs             commands the frontend calls
+│     ├─ window_manager.rs       create/restore windows, remember positions, lock
+│     ├─ tray.rs                 tray menu
+│     └─ desktop/                platform-specific: desktop layer settings
+│        ├─ mod.rs
+│        ├─ macos.rs
+│        └─ win.rs
+├─ tests/                        frontend unit tests (Node's built-in test runner, `npm test`)
+└─ scripts/
+   ├─ measure-mem.sh             Mac: sums memory/CPU of the main program and its WebKit processes
+   ├─ memreport.swift            the measuring program used by measure-mem.sh
+   └─ measure-mem.ps1            Windows: the same (phase 5)
+```
+
+### 3.4 Tauri plugins
+
+| Plugin | Purpose |
+|---|---|
+| `tauri-plugin-single-instance` | Stops a second copy from running, so two programs never write the same file at once |
+| `tauri-plugin-autostart` | Start at login (LaunchAgent on Mac, registry on Windows) |
+| `tauri-plugin-opener` | Opens links in the default browser |
+| `tauri-plugin-dialog` | Delete confirmation dialog |
+| Built-in `tray-icon` feature | Tray icon and menu |
+
+Window positions are kept in our own data files; we **don't use** `tauri-plugin-window-state`. That way positions sit in the same place as note contents, and it's easier to handle windows that end up off screen after a monitor is unplugged.
+
+### 3.5 Data files
+
+Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
+- Mac: `~/Library/Application Support/com.deskpebble.desktop/`
+- Windows: `%APPDATA%\com.deskpebble.desktop\`
+
+`events.json`
+```json
+{
+  "schemaVersion": 1,
+  "events": [
+    { "id": "7f3c…", "date": "2026-12-14", "time": "14:30",
+      "title": "Dentist", "note": "Bring the health insurance card",
+      "createdAt": "2026-12-14T05:30:00Z", "updatedAt": "2026-12-14T05:30:00Z" }
+  ]
+}
+```
+- `date` is a local date string, with no time zone conversion.
+- `time` and `note` can be `null`.
+
+`notes.json`
+```json
+{
+  "schemaVersion": 1,
+  "notes": [
+    { "id": "a91e…", "content": "**Shopping**\nMilk, eggs\n[Recipe](https://example.com)",
+      "color": "yellow", "x": 1200, "y": 80, "width": 240, "height": 240,
+      "createdAt": "…", "updatedAt": "…" }
+  ]
+}
+```
+
+`settings.json`
+```json
+{
+  "schemaVersion": 1,
+  "locked": false,
+  "calendar": { "x": 40, "y": 60, "width": 260, "height": 250, "opacity": 0.8 },
+  "noteOpacity": 1.0
+}
+```
+
+Units of the position fields:
+- `x`, `y` are physical pixels (screen coordinates).
+- `width`, `height` are logical pixels (not affected by display scaling).
+
+**Safe writes**
+1. Writes go to `*.json.tmp` first, are flushed to disk (fsync), then renamed over the file, so a crash can't corrupt it.
+2. Before the first write after each launch, the original file is copied to `*.json.bak`.
+3. When a file can't be read:
+   - the `.bak` is read instead;
+   - the broken file is kept, renamed to `*.json.broken-<time>`, and never overwritten.
+4. Every file has a `schemaVersion`; when fields change later, upgrade functions convert it step by step.
+
+### 3.6 Note content format (a Markdown subset)
+
+Only these:
+
+| Syntax | Meaning |
+|---|---|
+| `**text**` | Bold |
+| `[text](https://…)` | A link with its own text; only `http`, `https`, `mailto` |
+| A bare `https://…` | Shown as a link automatically |
+| Line break | Line break |
+| `\*`, `\[`, `\]`, `\\` | Escapes |
+
+**Conversion**
+- The editor is `contenteditable`.
+- On save, the DOM is normalized into an intermediate structure of "lines → text runs (bold or not, link URL)", then written out as Markdown; loading does the reverse.
+- This way the different HTML that the Mac (WebKit) and Windows (Chromium) produce converges on one format.
+
+**Tests**: `markdown.ts` comes with unit tests covering round trips, escapes, links inside bold, empty lines and similar cases.
+
+---
+
+## 4. Desktop-layer windows
+
+### 4.1 Shared behavior
+
+**Look and system integration**
+- Borderless, transparent background.
+- Not shown in the Dock, the taskbar, Cmd+Tab or Alt+Tab.
+
+**Layer**
+- Above the desktop icons, below all normal windows.
+- Other windows covering it is normal.
+
+**Unlocked mode** (the default on first launch)
+- Every window shows a dashed border.
+- A drag area along the top edge (`startDragging`), and a resize handle in the bottom-right corner (`startResizeDragging`).
+- A "🔒 固定位置" (Lock position) button in a corner locks all windows.
+
+**Locked mode**
+- No dragging or resizing.
+- But you **can still click dates and edit notes**; mouse clicks don't pass through to the desktop.
+
+**Adding a note**
+- If currently locked, it switches back to unlocked automatically, so you can place the new note first.
+
+**Creation order**
+- Windows are created hidden and shown only after their position is set, to avoid a flash.
+
+### 4.2 macOS
+
+- **App type**: `ActivationPolicy::Accessory`, so it isn't in the Dock or Cmd+Tab.
+- **Transparent background**: needs `macOSPrivateApi`. This only matters for the App Store; it's fine for personal use.
+- **On the main thread** (getting the window through `objc2`), set:
+  - Window level: one above the desktop icon level.
+  - collectionBehavior:
+    - `canJoinAllSpaces`: shown on every desktop Space.
+    - `stationary`: not pushed away by Mission Control or by clicking the wallpaper to reveal the desktop.
+    - `ignoresCycle`: not part of Cmd+` window switching.
+- **To confirm by testing**:
+  - whether Tauri (tao underneath) changes the level back when showing or focusing;
+  - whether a borderless window can get keyboard focus;
+  - whether Cmd+C/V/X/Z/A still work when the app shows no menu bar.
+
+  These are all on the phase 0 checklist.
+
+### 4.3 Windows (implemented and tested in phase 5)
+
+- **Not in the taskbar or Alt+Tab**: Tauri's `skip_taskbar` hides only the taskbar button and Alt+Tab still shows it, so the `WS_EX_TOOLWINDOW` style is added too.
+- **Stay at the bottom**: `always_on_bottom`.
+- **Not hidden by Win+D**:
+  - Main approach: make the desktop window (Progman) the window's owner, a common approach for desktop gadgets.
+  - Fallback: after detecting a "show desktop" event, put the windows back on the desktop layer.
+- **High-DPI scaling**: positions are kept in physical pixels, sizes in logical pixels; moving between screens with different scaling needs testing.
+- **WebView2 memory**: when the calendar and notes aren't in use (not focused), WebView2 is put in low-memory mode (`MemoryUsageTargetLevel = Low`), and back to normal on focus. `--spike-normal-memory` turns this off for comparison.
+- **How the Win+D fallback works**: listen for "foreground window changed"; when the desktop (`WorkerW`/`Progman`) comes to the front, show the minimized or hidden calendar and notes again (except when the user chose "Hide all" from the menu).
+- **Hover popup**: also gets the tool-window style, so it's not in the taskbar or Alt+Tab.
+- **Dependencies**: WebView2 Runtime is usually already on Win10; if not, the installer downloads it.
+- All Windows-only code is in `desktop/win.rs`, and can't actually be compiled or tested on a Mac.
+
+### 4.4 Remembered positions and screen changes
+
+- After a move or resize, saving waits about 0.5 s, so the file isn't written over and over during a drag.
+- At launch, and on "Show all", every window is checked:
+  - if its top drag area overlaps the usable area of every screen by less than 40 px (for example, an external monitor was unplugged),
+  - it moves back to the main screen, a little above center (where new notes appear), staggered so windows don't stack.
+
+---
+
+## 5. Interface design
+
+### 5.1 Calendar
+
+```
+┌──────────────────────────┐
+│  ‹    2026 年 12 月    ›  │
+│ 日  一  二  三  四  五  六 │
+│     1   2   3   4   5   6 │
+│  7  8   9  10  11  12  13 │
+│ (14)15  16• 17  18  19  20 │   ( ) = today   • = has events
+│ 21 22  23  24• 25  26  27 │
+│ 28 29  30  31   1   2   3 │   dates from the previous and next month are lighter
+└──────────────────────────┘
+```
+- Default size about 260 × 250. Resizable; the font size scales with the window width.
+- The Sunday column's text is reddish; today has a solid circle in the accent color.
+- Dates from the previous and next month are lighter; clicking them also edits that day's events.
+- **Day change**:
+  - A timer is set for the next midnight, but waits at most 1 hour each time (at most 24 very light checks a day). This is because the browser delays timers while the computer sleeps or the window is covered, which could miss the day change.
+  - Moving the mouse into the calendar also checks once.
+
+### 5.2 Event editor
+
+- Appears next to the calendar when a date is clicked.
+- A normal small window with a title bar, kept on top while open.
+- Contents:
+  - At the top, all of that day's events (sorted by time); click one to edit it.
+  - Below, a form: title, time (HH:mm, may be empty), note.
+  - Buttons: "Save", "Delete", "Close". "Delete" needs two clicks: the first turns it into "Really delete?", and a second click within 3 seconds deletes.
+- Shortcuts: Enter saves (Enter in the note field starts a new line), Esc closes.
+- The window is destroyed when closed.
+
+### 5.3 Hover popup
+
+- Appears after the mouse rests on a date with events for about 0.3 s; disappears when the mouse moves away.
+- Contents:
+  - a date heading, for example "12 月 14 日（日）" (Sun, 14 December);
+  - the list of events: the time plus a bold title, with the note in small text below, at most about 6 lines.
+- Appears below and to the right of the date cell by default; flips to the other side if it would go past the screen's usable area.
+- Doesn't take focus, and the mouse passes through it; like the calendar, it appears on every desktop Space.
+- macOS: while the app is in the background, WebKit tracks the mouse only when the system shows classic scroll bars (a mouse is connected); with only a trackpad, the calendar gets no hover when it isn't in front. So an always-active mouse-tracking area is added, and repeated move events are passed on only once.
+- Flow: update the content → measure the size → resize the window → show.
+
+### 5.4 Notes
+
+- Default size 240 × 240, minimum 160 × 120.
+- Right-click menu (the native system menu):
+  - Bold (⌘B / Ctrl+B)
+  - Set link… (⌘K / Ctrl+K)
+  - Remove link (shown only when the cursor is on a link)
+  - ───
+  - Paper color ▸ yellow, green, pink, purple, blue, orange, gray, dark gray
+  - ───
+  - New note
+  - Delete note…
+- Links: hovering shows a pointing-hand cursor; one click opens the browser. To edit a link's text, move into it with the arrow keys, or use the right-click menu.
+- When it saves: about 0.5 s after typing stops, when the note loses focus, and before the app quits.
+- Dark gray paper uses white text; the other papers use dark text.
+
+### 5.5 Tray menu
+
+```
+New note
+──────────
+✓ Lock position
+Hide all / Show all
+Calendar background opacity  ▸ 100% (opaque) 90% 80% 70% 60% 50%
+Note background opacity      ▸ 100% (opaque) 90% 80% 70% 60% 50%
+──────────
+✓ Start at login
+Quit DeskPebble
+```
+
+On quit:
+1. all notes are told to save at once;
+2. wait at most 0.3 s;
+3. quit.
+
+### 5.6 Visual style
+
+- **Calendar**: dark semi-transparent background (about `rgba(25,25,25,α)`), white text, small rounded corners, a thin shadow. Opacity applies only to the background; the text stays clear.
+- **Fonts**:
+  - Mac: the system font (PingFang)
+  - Windows: Microsoft JhengHei UI / Segoe UI
+- **Notes**: light paper colors; opacity likewise applies only to the background.
+- In phase 2 I'll first show you the screens, then fine-tune the colors.
+
+---
+
+## 6. Resource control
+
+**Principles**
+1. **Event-driven, no polling.** The only timer is the day-change check (at most once an hour).
+2. Nothing animates and no CSS transition runs while idle.
+3. No frontend framework; each window loads only the JS/CSS it needs.
+4. Only the calendar and the notes stay open; the editor is destroyed after use; the popup is made once and reused.
+5. No external network resources. The CSP allows only local resources (`default-src 'self'`).
+6. Rust release builds are optimized for size: `opt-level="s"`, `lto=true`, `codegen-units=1`, `strip=true`, `panic="abort"`.
+
+**Targets** (Mac, calendar + 5 notes, measured after 1 minute idle)
+
+| Item | Target |
+|---|---|
+| Memory (all related processes together, WebKit included) | ≤ 110 MB |
+| CPU (1-minute average) | ≈ 0% (≤ 0.1%) |
+| Launch until all windows show | ≤ 2 s |
+| Running for 24 hours | memory doesn't keep growing |
+
+**Windows**: record the measured numbers first. If they are above 250 MB, look at countermeasures such as WebView2 low-memory mode.
+
+**How to measure**: `scripts/measure-mem.sh` sums the main program and all WebKit processes; the number matches the Memory column of Activity Monitor (phys_footprint).
+
+---
+
+## 7. Phases
+
+After each phase I report the results; the next phase starts after you confirm.
+
+### Phase 0: project skeleton and desktop-layer proof of concept
+- Set up the Tauri 2 + Vite + TypeScript skeleton, with release optimization and capabilities (permission) settings.
+- Make two test windows (one like the calendar, one like a note), apply the macOS desktop-layer settings, and add dragging and resizing.
+- Write `scripts/measure-mem.sh`.
+- **Checklist**:
+  - correct window level (above the desktop icons, below normal windows);
+  - shown on every desktop Space;
+  - behavior under Mission Control, clicking the wallpaper to reveal the desktop, and Stage Manager;
+  - not in the Dock or Cmd+Tab;
+  - Chinese input works (including the Zhuyin input method);
+  - Cmd+C/V/X/Z/A/B all work;
+  - transparent background, dragging and resizing work;
+  - memory and CPU meet the targets.
+- **Done when**: everything on the list passes, or a workable alternative is recorded.
+
+### Phase 1: data layer, tray, window management
+- `model.rs`, `store.rs` (atomic writes, backups, recovery from unreadable files, version upgrades), `commands.rs`.
+- Tray menu, single instance, Accessory mode.
+- `window_manager.rs`: create and restore windows, save positions, fix windows that are off screen, lock/unlock (including the 🔒 button).
+- **Done when**:
+  - the Rust unit tests pass;
+  - after restarting, window positions and the lock state are correct;
+  - after breaking a file by hand, it recovers from `.bak`.
+- **Phase 3 items done early** (phase 1 counts as done only once notes can save): `markdown.ts` with unit tests, save timing, plain-text paste, and the right-click menu's "New note" and "Delete note…" with delete confirmation.
+
+### Phase 2: calendar
+- Month grid (`dates.ts`, with unit tests: Sunday start, always 6 rows, leap years, year boundaries).
+- Today highlight, month switching, event marks, day change.
+- Event editor (add, change, delete), hover popup, calendar opacity.
+- **Done when**:
+  - a mark appears right after an event is saved;
+  - the popup appears after about 0.3 s and stays on screen;
+  - after changing the system time past midnight, the "today" highlight moves correctly.
+
+### Phase 3: notes
+- Already done in phase 1: `markdown.ts` (with unit tests), `contenteditable` editing, bold, showing auto-links, plain-text paste, delete confirmation, save timing.
+- This phase: Cmd/Ctrl+K to set links, clicking opens the browser, bold/link/paper-color items in the right-click menu, 8 paper colors, note opacity.
+- **Done when**:
+  - bold and links are exactly the same after saving and reopening;
+  - pasting from a web page brings in no other formatting;
+  - links open in the default browser.
+
+### Phase 4: polish for all-day use, and Mac acceptance
+- Start at login, hide/show all, save before quitting.
+- Package the `.app` and install it in the Applications folder.
+- Go through the Mac manual checklist in appendix A, and observe 24 hours of running.
+- **Done when**: the whole list passes and the resource targets are met. **At this point the Mac version is ready for daily use.**
+
+### Phase 5: Windows version
+- Implement `desktop/win.rs`: tool-window style, Win+D handling, high-DPI scaling, and WebView2 low-memory mode if needed.
+- Write `scripts/measure-mem.ps1`.
+- Build directly on your Win10 work PC (no cross-compiling from the Mac), and test per appendix B.
+- Fix the problems you report, repeating until the list passes.
+- **Done when**: all of appendix B passes, and the Windows memory numbers are recorded.
+
+### Later (v2 candidates)
+Recurring events (yearly, monthly, weekly), reminders at a set time, .ics import and export.
+
+---
+
+## 8. Testing
+
+- **Automated tests**
+  - Rust: `cargo test`, covering store (atomic writes, `.bak` recovery, version upgrades) and model validation.
+  - Frontend: Node's built-in test runner (`npm test`, no extra packages), covering `markdown.ts` (round trips) and `dates.ts` (month grid, week numbers).
+- **Manual tests**: desktop-layer behavior can only be checked by hand, so the checklists in the appendices are ticked off item by item.
+- **Resource measurements**: the measuring script runs at the end of every phase, and the numbers are recorded.
+
+---
+
+## 9. Risks and countermeasures
+
+| Risk | Impact | Countermeasure |
+|---|---|---|
+| Tauri changes our macOS window level when showing or focusing | Windows end up above normal windows | Check in phase 0; if needed, reapply the level after the relevant events |
+| Borderless windows can't get keyboard focus, or shortcuts fail without a menu bar | Can't type in notes, or can't copy and paste | Check in phase 0; if needed, keep a hidden "Edit" menu or handle shortcuts ourselves |
+| The browser delays timers while the window is covered | The day change doesn't show right away | The timer waits at most 1 hour each time; moving the mouse in also checks |
+| WebKit and Chromium `contenteditable` behave differently | The note format differs between platforms | Always normalize into the intermediate structure before saving; test on Win10 |
+| Win+D handling on Windows can't be tested on a Mac | Problems in the Windows version surface late | The code is isolated in one file, with a main approach and a fallback; test on Win10 |
+| Side effects of making the desktop window (in another process) the owner: the two programs' input queues get attached; when Explorer restarts, the desktop window is replaced, so our windows lose their owner and may be closed along with it | DeskPebble freezes when Explorer freezes; Win+D hides the windows again; the calendar and notes disappear | When the desktop comes to the front, set the new desktop window as owner again; windows closed by accident are rebuilt after about 2 s; `--spike-no-desktop-owner` uses only the fallback; compare both approaches on Win10 |
+| WebView2 memory is high on Windows | Misses the low-resource target | Low-memory mode; if needed, fewer windows kept open |
+
+---
+
+## 10. What I need from you
+
+1. **Before phase 0**: agree to my installing frontend packages (npm) and the Tauri CLI in the project. (Agreed, 2026-12-14)
+2. **Build environment on the Win10 work PC** (phase 5): needs Node.js, Rust (rustup) and Visual Studio Build Tools (Desktop development with C++). WebView2 Runtime is usually already on Win10. Install and build steps are in `docs/windows-build.md`.
+3. **Testing on Win10**: test each item in appendix B, run the measuring script, then report the results (screenshots or text are both fine).
+
+---
+
+## Appendix A: Mac manual checklist
+
+**Desktop layer and system integration**
+- [ ] Windows sit above the desktop icons and below normal windows
+- [ ] When switching desktop Spaces, they're visible on every Space
+- [ ] Mission Control and clicking the wallpaper to reveal the desktop don't push the windows away
+- [ ] With Stage Manager on, the behavior is recorded and acceptable
+- [ ] Not in the Dock or Cmd+Tab; the menu bar icon works
+
+**Editing and format**
+- [ ] Notes accept Chinese input (Zhuyin); Cmd+C/V/X/Z/A/B/K all work
+- [ ] Bold and links are unchanged after saving and reopening; clicking a link opens the browser; pasting from a web page gives plain text
+
+**Position and lock**
+- [ ] When unlocked, windows can be dragged and resized; when locked they can't, but dates can still be clicked and notes edited
+- [ ] Adding a note switches back to unlocked; 🔒 locks everything
+- [ ] After unplugging an external monitor and restarting the app, the windows return to the main screen
+
+**Calendar**
+- [ ] Adding, changing and deleting events; marks; the popup appears after about 0.3 s and stays on screen
+- [ ] After midnight, the "today" highlight is correct (including after sleep and wake)
+
+**All-day use and resources**
+- [ ] Start at login; input typed just before quitting isn't lost
+- [ ] Memory ≤ 110 MB, CPU ≈ 0%, no steady growth over 24 hours
+
+## Appendix B: Windows 10 manual checklist
+
+**Desktop layer and system integration**
+- [ ] Windows sit above the desktop icons and below normal windows
+- [ ] After Win+D and the "Show desktop" button at the far right of the taskbar, the windows are still there
+- [ ] After restarting "Windows Explorer", the calendar and notes are still there (or come back by themselves within about 2 s), and Win+D afterwards doesn't hide them
+- [ ] Not in the taskbar or Alt+Tab; the notification area icon and menu work
+
+**Editing and format**
+- [ ] Notes accept Chinese input (Zhuyin / New Zhuyin); Ctrl+C/V/X/Z/A/B/K all work
+- [ ] Bold and links save in the same format as the Mac version; clicking a link opens the default browser
+
+**Position and lock**
+- [ ] Dragging, resizing and locking all work; at 100% / 125% / 150% display scaling, positions and sizes are correct
+- [ ] Multiple monitors (if any): after moving a window to another screen and restarting, its position is correct
+
+**Calendar**
+- [ ] Adding, changing and deleting events; the popup works
+
+**All-day use and resources**
+- [ ] Start at login; input typed just before quitting isn't lost
+- [ ] Record the `measure-mem.ps1` memory numbers and Task Manager's CPU
+
+## Appendix C: phase 0 results
+
+Test setup: Mac mini (Intel i5-8500B, 16 GB), macOS 15.8, Tauri 2.13.1, release build.
+
+### Automated checks (2026-12-14, all passed)
+
+| Item | Result |
+|---|---|
+| Window level | Both windows at `-2147483602`, one above the desktop icon level (`-2147483603`), below normal windows (`0`) |
+| Dock / Cmd+Tab | ActivationPolicy is accessory; not shown |
+| Menu bar icon | Present; its menu has "Quit DeskPebble" |
+| Launch time | Calendar + 5 notes all shown within 1.05 s (target ≤ 2 s) |
+| `.app` size | 3.35 MB |
+| Build time | First debug build about 2.5 min, release about 3.5 min; later incremental release builds about 1.5 min |
+
+### Resource measurements (`scripts/measure-mem.sh`)
+
+| Scenario | Memory | CPU |
+|---|---|---|
+| Calendar + 1 note, idle 30 s | about 55–60 MB | 0.04% |
+| Calendar + 5 notes, idle 60 s | **84.4 MB** (target ≤ 110 MB) | **0.08%** (target ≤ 0.1%) |
+
+Observations:
+- Each extra note adds about 8 MB, that is, one more WebContent process.
+- On the first launch the system may start two extra `MTLCompilerService` processes (Metal shader compilation, about 18 MB); they don't appear on later launches.
+- CPU rises briefly while the mouse or keyboard is in use, and returns to about 0% when you stop.
+
+### Manual checks (done)
+
+You confirmed by hand on 2026-12-14: the desktop-layer, editing and dragging parts of appendix A all work.
+
+### Reports from manual checks and follow-up
+
+| Report | Status |
+|---|---|
+| Bold doesn't work; there is a pen but no eraser | That test was done in Claude's browser pane. The pane shows the page as a raw file, so the code doesn't run, and the pen is the pane's own tool. In DeskPebble, selecting text and pressing ⌘B works. The shortcut now checks the physical key (`e.code`). |
+| Links can't be clicked or added | That's a phase 3 feature; clicks were deliberately blocked in phase 0. |
+| Selecting text with the mouse stutters and the range is hard to control | **Fixed, and you confirmed it in the real app (2026-12-14).** In an editable area, WebKit first hands every mouse event to the input method (`NSTextInputContext handleEvent:completionHandler:`), and sends it to the page only after the input method replies. Your 1000 Hz mouse sends about 1000 events a second, and the third-party input method you use replies more slowly than that, so the queue keeps growing and the delay reaches several seconds. The calendar isn't editable, so it isn't affected. Fix (`route_mouse_past_input_method` in `desktop/macos.rs`): when no text is being composed, mouse events go straight to the page; while composing, they still go to the input method, so a click can still commit the composition. `--spike-ime-mouse` turns the fix off for comparison. |
+
+Diagnostic launch flags:
+- `--spike-debug`: shows, in the bottom-left corner of each window, the visibility state, frames per second, mouse events, the longest frame gap and the event delay.
+- `--spike-normal-level`: no desktop layer; windows at the normal level, for comparison.
+- `--spike-ime-mouse`: turns off the fix that keeps mouse events away from the input method, for comparison.
+- `--data-dir=<path>`: use another folder (added in phase 1, so tests don't touch the real data).
+- Phase 0's `--spike-notes=N` and `--spike-note-at=X,Y` were removed: notes are now restored from the data file; to measure several notes, add them from the menu bar.
+
+## Appendix D: phase 1 results
+
+### Automated checks (2026-12-14)
+- All 19 Rust unit tests pass (`cargo test`):
+  - store: atomic writes leave no `.tmp`; a `.bak` backup before the first write after each launch; broken files are renamed, kept, and recovered from `.bak`; defaults are used when the `.bak` is broken too; files in a newer format aren't overwritten; version upgrades; the plan's three example files all load; missing fields get defaults.
+  - model: dates (leap years included), times, event field checks, ids, timestamps, the note JSON format.
+  - window positions: on-screen windows don't move; off-screen windows move back to the main screen, staggered; new notes are staggered; Retina scaling.
+- All 26 frontend unit tests pass (`npm test`): Markdown round trips (bold, links, auto-links, escapes, empty lines, Chinese text right next to a URL, URLs with parentheses, filtering dangerous links), the HTML structure WebKit produces, week numbers and the month grid.
+- Checked in the real app with a test folder (`--data-dir`):
+  - the first launch shows only the calendar and writes no files;
+  - notes are restored to their positions from the data file; a note placed off screen (x=5000) moves back to the middle of the main screen, the new position is saved, and a `.bak` backup is made before saving;
+  - after breaking `notes.json` and restarting: the broken file is kept as `notes.json.broken-<time>`, and the content is recovered from `.bak`.
+
+### Real-app checks (2026-12-14)
+- Screenshots stopped working for a while; these were done after they came back:
+  - text typed in a note is saved to `notes.json` within 2 s; after restarting, the text is still there and URLs have become links;
+  - after clicking "🔒 固定位置" (Lock position), `settings.json` records the lock, and every window's dashed border and handles disappear together; after restarting it is still locked;
+  - your own data showed: positions and sizes after dragging and resizing were saved; adding a note while locked unlocks automatically; deleting an empty note from the right-click menu works.
+- Found and fixed: after deleting a note and adding a new one, the new note landed on top of an existing note. It now goes to the first free staggered position.
+- Added an error log: page errors are written to `~/Library/Logs/com.deskpebble.desktop/deskpebble.log` (it starts over past 256 KB). Release builds have no developer tools, so this will also help find problems on Windows.
+
+### For you to confirm
+- The three menu bar items (New note, Lock position, Quit);
+- deleting a note that has content, from the right-click menu, asks first;
+- after quitting and reopening, every note's position, size and content are unchanged.
+
+## Appendix E: phase 2 results
+
+### What was built
+- Calendar: dates with events show a small yellow dot below (a white dot on today's cell); it updates right after an event is saved or deleted.
+- Clicking any date (including the previous and next month) opens the event editor to the right of the calendar, or on the left if there's no room on the right. If it's already open, clicking another date switches straight to that day.
+- Event editor: that day's events are listed at the top; click one to load it into the form below and change it. The title is required, the time may be empty (all day), the note may have several lines. Enter saves (except in the note field), Esc closes; pressing Enter while choosing characters in the input method doesn't save by mistake.
+- Hover popup: appears after 0.3 s; lists at most 6 items, with the rest shown as "還有 N 項…" (N more…); notes at most 6 lines. The popup lays itself out and measures its size first; then Rust picks the position from the screen's usable area (below and to the right of the date cell by default, flipping left or up if it would overflow).
+- Day change: a timer for the next midnight (waiting at most 1 hour), plus a check when the mouse enters the calendar. On a day change, if you're looking at the month of "today", it moves to the new month.
+- Clicking the title "2026 年 12 月" (December 2026) goes back to this month.
+- The tray menu gained a "Calendar background opacity" submenu (100%–50%), applied and saved at once.
+
+### Automated checks (2026-12-14)
+- All 24 Rust unit tests pass: new tests for the popup position (below-right, flipping left at the right edge, flipping up at the bottom edge, pinned to the top when too tall), the editor position (right, or left when there's no room) and window titles.
+- All 27 frontend unit tests pass: new tests for the date heading format and the day-change timer (23:59:30 → 31 s, at most 1 hour at other times).
+
+### Real-app checks (2026-12-14, test folder)
+- Dates with events show a dot: a yellow dot on the 24th, a white dot on today's (the 14th) red background;
+- clicking a date opens the editor to the right of the calendar (the calendar's right edge + 10 px), with the title "2027 年 1 月 9 日的事件" (events on 9 January 2027) and the heading "1 月 9 日（六）" (Sat, 9 January) correct;
+- pressing Enter in the title field saves at once: the event is written to `events.json` and appears in the list at the top, and the form clears back to "New event";
+- the error log has no errors.
+- The popup, deleting and the opacity menu need real mouse movement or the menu bar, which my tools can't do without disturbing your use of the computer, so they're left for you to confirm.
+
+### Still to confirm in the real app
+- After adding, changing or deleting an event, the calendar dot appears or disappears at once;
+- the popup appears after about 0.3 s, stays on screen, and disappears when the mouse leaves; it also appears when DeskPebble isn't in front;
+- the effect of each "Calendar background opacity" step;
+- after changing the system time past midnight, the "today" highlight moves correctly.
+
+## Appendix F: phase 3 results
+
+### What was built
+- 8 paper colors: yellow, green, pink, purple, blue, orange, gray, dark gray (dark gray has white text and light blue links); switched from "Paper color" in the right-click menu, with the current color checked.
+- Right-click menu: Bold (⌘B), Set link… (⌘K), Remove link (shown only when the cursor or selection is on a link; right-clicking a link selects the whole link), Paper color, New note, Delete note….
+- The ⌘K / Ctrl+K link box (a small input bar at the bottom of the note):
+  - with text selected: makes the selected text a link;
+  - with the cursor on a link: changes its address; clearing it and confirming removes the link;
+  - with nothing selected: inserts a new link whose text is the address;
+  - `https://` may be left out (`example.com` → `https://example.com`), and an email address becomes `mailto:`; `javascript:`, `file:` and all other kinds are rejected.
+  - Enter confirms, Esc cancels, clicking back in the note closes it.
+- Auto-links while typing: a URL becomes a link when you type a space or a line break after it, when pasted text contains it, or when the note loses focus.
+- Clicking a link: opens it in the default browser (or mail program); Rust checks again that only http, https and mailto are opened.
+- The tray menu gained a "Note background opacity" submenu, applied to all notes together.
+- Added the `tauri-plugin-opener` plugin.
+
+### Automated checks (2026-12-14)
+- All 25 Rust unit tests pass: new link safety checks.
+- All 29 frontend unit tests pass: new tests for URL detection while typing, and for parsing and rejecting input in the link box.
+
+### Real-app checks (2026-12-14, test folder)
+- Yellow, dark gray, blue and green papers display correctly; dark gray has white text and light blue links.
+- Typing "看 https://deskpebble.test/x 後面文字" ("see …, then more text") in an empty note: on the space, the URL becomes a link, the cursor stays after the link, and the following text lands in the right place.
+  - The first version had a bug: WebKit doesn't move the cursor when it splits a text node, so the following text ended up before the link. The cursor is now put back by hand.
+- ⌘K at the end of the text with `example.com/k` → a link shown as `https://example.com/k`; text typed afterwards isn't merged into the link.
+- Selecting the two characters "說明" ("help") and pressing ⌘K with `deskpebble.test/doc` → they become a link.
+- Saved content: `看 https://deskpebble.test/x 後面文字https://example.com/k [說明](https://deskpebble.test/doc)`.
+
+### Still to confirm in the real app
+- The right-click menu: Bold, Set link, Remove link, Paper color (my tools can't drive the native right-click menu);
+- clicking a link opens the default browser;
+- the effect of each "Note background opacity" step.
+
+## Appendix G: phase 4 results
+
+### What was built
+- "Start at login" (checked in the menu bar menu): macOS uses a LaunchAgent (`~/Library/LaunchAgents/DeskPebble.plist`), Windows the registry's Run key. It starts "the copy of DeskPebble that turned this option on", so turn it on from the DeskPebble in the Applications folder. Added the `tauri-plugin-autostart` plugin.
+- "Hide all / Show all": one menu item whose text switches.
+  - Show all also moves windows that are off screen back to the main screen (as in 4.4);
+  - adding a note while hidden shows everything first;
+  - opening DeskPebble again while hidden (for example from Applications or Spotlight) also shows everything;
+  - the hidden state isn't saved; restarting the app always shows everything.
+- Saving before quitting: already done in phase 1 (notes are told to save, then the app waits 0.3 s and quits).
+- Installed to `/Applications/DeskPebble.app`, and now run from there (data files unchanged).
+
+### Resource measurements (2026-12-14, calendar + 5 notes, after 1 minute idle, `scripts/measure-mem.sh deskpebble 60`)
+
+| Item | Result | Target |
+|---|---|---|
+| Memory (9 processes together) | 92.2 MB (main program 22.1, GPU 12.5, 6 WebContent processes about 9 each, Networking 2.9) | ≤ 110 MB ✓ |
+| CPU (60-second average) | 0.01% | ≤ 0.1% ✓ |
+| Launch until 6 windows show | 1.79 s | ≤ 2 s ✓ |
+
+### For you to confirm
+- The Mac manual checklist in appendix A (items already confirmed in phases 0–3 can be gone through quickly);
+- the menu bar: "Hide all / Show all", "Start at login" (after checking it, restart or log out and back in to confirm it starts automatically);
+- 24 hours of running: run `scripts/measure-mem.sh` again the next day; memory shouldn't have grown noticeably.
+
+## Appendix H: phase 5 results
+
+### What was built
+- `desktop/win.rs`:
+  - tool-window style (`WS_EX_TOOLWINDOW`, with `WS_EX_APPWINDOW` removed): not in the taskbar or Alt+Tab;
+  - the desktop window (Progman) as owner: Win+D and "Show desktop" don't hide the windows;
+  - Win+D fallback: when the desktop comes to the front, minimized or hidden calendar and notes are shown again;
+  - WebView2 low-memory mode: Low when unfocused, back to Normal on focus;
+  - all Win32 calls run on the main thread.
+- Rebuilding windows closed by accident (all platforms): a calendar or note window that closes while it isn't being deleted and the app isn't quitting is rebuilt from the data files after about 2 s. This mainly guards against Explorer restarting and taking the windows it owns with it.
+- `--spike-no-desktop-owner`: sets no owner and relies only on the fallback for Win+D, to compare both approaches on Win10.
+- High-DPI scaling: positions in physical pixels and sizes in logical pixels (as since phase 1); Tauri handles each screen's scaling by default; needs testing on Win10.
+- `scripts/measure-mem.ps1`: sums the memory of the main program and all WebView2 child processes (Task Manager's "Memory (private working set)"); add `-Seconds 60` for an average CPU.
+- `docs/windows-build.md`: steps to set up the Win10 build environment, get the code, build, test and report.
+- New Windows-only dependencies `windows` 0.62 and `webview2-com` 0.39 (the same versions Tauri uses, so window handles and WebView2 types can be shared).
+
+### Verification status
+- On the Mac, all 25 Rust tests and 29 frontend tests pass; the Windows-only code isn't compiled on a Mac.
+- This Mac's Rust comes from Homebrew, without rustup, so the Windows standard library can't be installed for type checking. Instead, every API used in `win.rs` has had its function signature checked against the locally downloaded sources of `windows` 0.62.2, `webview2-com` 0.39.1 and `tauri` 2.13.1.
+- **Waiting for you to build and test on Win10** (appendix B), and to report the `measure-mem.ps1` numbers.
+
+## Appendix I: full code review (2026-12-14)
+
+After phases 0–5 were done, every Rust file, frontend file and script was checked, and these problems were fixed:
+
+| Problem | Impact | Fix |
+|---|---|---|
+| Lock/unlock also set "resizable" on the event editor and the hover popup | After unlocking, the event editor could be resized | Applied only to the calendar and notes |
+| On macOS, Ctrl+B and Ctrl+K were also treated as the bold and link shortcuts | They overrode the system's text keys (Ctrl+B moves the cursor left, Ctrl+K deletes to the end of the line) | macOS uses only Cmd, Windows only Ctrl |
+| A pasted URL right before the cursor became a link only after typing a space or leaving the note | Didn't match "a pasted URL becomes a link automatically" | It becomes a link on paste |
+| Rust errors went only to the console, invisible in release builds | Falling back to a backup for a broken data file, failed saves, failed window rebuilds and so on left no record; nothing to see in Win10 reports either | Written to `deskpebble.log` along with page errors |
+| When copying the backup (`.bak`) failed, the save failed too, and kept failing every time after | Data stayed only in memory and was lost on quit | A backup failure is only logged; saving goes ahead (new unit test) |
+| On Windows, when antivirus or indexing briefly holds the file, the rename during a save fails | The last changes before quitting could be lost | Retry the rename on failure, for up to 0.2 s |
+| After Windows Explorer restarts, the windows lose their owner (the desktop window) | Win+D hides the calendar and notes again, until DeskPebble is restarted | When the desktop comes to the front, check and reset the owner |
+
+Verification: all 26 Rust tests and 29 frontend tests pass; on macOS the real app confirmed launch, the error log and the shortcuts. The Windows-only code, again, could only have its signatures checked against the crate sources; it awaits a build and tests on Win10.
