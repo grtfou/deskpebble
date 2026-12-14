@@ -1,93 +1,95 @@
-# DeskPebble 使用說明
+# How to use DeskPebble
 
-這份說明教你怎麼使用 DeskPebble。
+English | [繁體中文](using.zh-TW.md)
 
-還沒有 DeskPebble 嗎？先照著[在 Mac 上編譯](build-mac.md)或[在 Windows 10 上編譯](build-windows.md)，把它做出來。
+This guide shows you how to use DeskPebble.
 
-## 目錄
+Don't have DeskPebble yet? First follow [Build on a Mac](build-mac.md) or [Build on Windows 10](build-windows.md) to make it.
 
-1. [打開 DeskPebble](#1-打開-deskpebble)
-2. [找到 DeskPebble 的小圖示](#2-找到-deskpebble-的小圖示)
-3. [移動、調整大小、鎖住](#3-移動調整大小鎖住)
-4. [看月曆](#4-看月曆)
-5. [記下事件](#5-記下事件)
-6. [寫便條](#6-寫便條)
-7. [讓背景透明一點](#7-讓背景透明一點)
-8. [暫時藏起來](#8-暫時藏起來)
-9. [開機時自動打開](#9-開機時自動打開)
-10. [關掉 DeskPebble](#10-關掉-deskpebble)
-11. [你的資料放在哪裡](#11-你的資料放在哪裡)
-12. [還不能做的事](#12-還不能做的事)
+## Contents
+
+1. [Open DeskPebble](#1-open-deskpebble)
+2. [Find the DeskPebble icon](#2-find-the-deskpebble-icon)
+3. [Move, resize and lock](#3-move-resize-and-lock)
+4. [Read the calendar](#4-read-the-calendar)
+5. [Write down events](#5-write-down-events)
+6. [Write notes](#6-write-notes)
+7. [Make the background see-through](#7-make-the-background-see-through)
+8. [Hide everything for a while](#8-hide-everything-for-a-while)
+9. [Open automatically at startup](#9-open-automatically-at-startup)
+10. [Quit DeskPebble](#10-quit-deskpebble)
+11. [Where your data is kept](#11-where-your-data-is-kept)
+12. [Not available yet](#12-not-available-yet)
 
 ---
 
-## 1. 打開 DeskPebble
+## 1. Open DeskPebble
 
-- **Mac**：打開「應用程式」資料夾，連按兩下 **DeskPebble**。
-- **Windows**：按左下角的「開始」，找到 **DeskPebble**，點一下。
+- **Mac**: open the Applications folder and double-click **DeskPebble**.
+- **Windows**: click Start in the bottom-left corner, find **DeskPebble** and click it.
 
-第一次打開時，螢幕左上角會出現一個深色的月曆。
+The first time you open it, a dark calendar appears in the top-left corner of the screen.
 
-> **小提醒**
-> - DeskPebble 是住在桌面上的小工具，所以 Mac 的 Dock 和 Windows 的工作列上都不會有它的圖示。這是正常的。
-> - 一次只能開一個 DeskPebble。已經開著的時候再打開一次，也不會多出第二個。
+> **Tips**
+> - DeskPebble is a small tool that lives on the desktop, so it has no icon in the Mac Dock or the Windows taskbar. This is normal.
+> - Only one DeskPebble can run at a time. Opening it again while it is running does not start a second one.
 
-## 2. 找到 DeskPebble 的小圖示
+## 2. Find the DeskPebble icon
 
-大部分的功能，都在 DeskPebble 小圖示的選單裡。
+Most features are in the menu of the small DeskPebble icon.
 
-- **Mac**：在螢幕最上面那一排（選單列）的右邊。
-- **Windows**：在螢幕右下角、時鐘的旁邊。找不到的話，點一下那裡的「**^**」小箭頭，圖示可能藏在裡面。你可以把它拖到外面，以後比較好找。
+- **Mac**: on the right side of the bar at the very top of the screen (the menu bar).
+- **Windows**: in the bottom-right corner of the screen, next to the clock. If you can't find it, click the small "**^**" arrow there: the icon may be hidden inside. You can drag it out so it is easier to find next time.
 
-點一下小圖示，會出現這個選單：
+Click the icon and this menu appears (the app shows the Chinese labels; the English meaning is on the right):
 
 ```
-新增便條
+新增便條                    New note
 ──────────────────
-鎖定位置
-隱藏全部
-日曆背景不透明度  ▸
-便條背景不透明度  ▸
+鎖定位置                    Lock position
+隱藏全部                    Hide all
+日曆背景不透明度  ▸          Calendar background opacity
+便條背景不透明度  ▸          Note background opacity
 ──────────────────
-開機時啟動
-結束 DeskPebble
+開機時啟動                  Start at login
+結束 DeskPebble             Quit DeskPebble
 ```
 
-## 3. 移動、調整大小、鎖住
+## 3. Move, resize and lock
 
-月曆和便條有兩種狀態：
+The calendar and the notes have two states:
 
-| 狀態 | 看起來 | 可以做什麼 |
+| State | What it looks like | What you can do |
 |---|---|---|
-| **解鎖** | 視窗四周有虛線框，左下角有「🔒 固定位置」按鈕 | 可以移動、調整大小 |
-| **鎖定** | 沒有虛線框 | 不能移動、不能調整大小，但還是可以點日期、寫便條 |
+| **Unlocked** | A dashed border around the window, and a "🔒 固定位置" (Lock position) button in the bottom-left corner | Move and resize |
+| **Locked** | No dashed border | You can't move or resize, but you can still click dates and write notes |
 
-第一次打開時是**解鎖**的。
+When you first open it, it is **unlocked**.
 
-**移動視窗**
+**Move a window**
 
-1. 把滑鼠移到視窗**最上面那一條**。
-2. 按住滑鼠左鍵，拖到你想要的位置。
-3. 放開滑鼠。
+1. Point the mouse at the **strip along the top** of the window.
+2. Hold down the left mouse button and drag to where you want it.
+3. Let go of the mouse button.
 
-**調整大小**
+**Resize**
 
-1. 把滑鼠移到視窗的**右下角**。
-2. 按住滑鼠左鍵拖曳，視窗就會變大或變小。月曆的字也會跟著變大變小。
+1. Point the mouse at the **bottom-right corner** of the window.
+2. Hold down the left mouse button and drag: the window grows or shrinks. The calendar's text grows and shrinks with it.
 
-**鎖住**
+**Lock**
 
-按視窗左下角的「**🔒 固定位置**」。所有的月曆和便條會一起鎖住。
+Click "**🔒 固定位置**" (Lock position) in the bottom-left corner of a window. All the calendars and notes lock together.
 
-**解鎖**
+**Unlock**
 
-點小圖示，再點「**鎖定位置**」，把它前面的打勾拿掉。
+Click the icon, then click "**鎖定位置**" (Lock position) to remove the check mark in front of it.
 
-> **小提醒**：新增便條的時候，DeskPebble 會自動解鎖，讓你先把新便條放到想要的位置。放好以後，記得再按一次「🔒 固定位置」。
+> **Tip**: when you add a note, DeskPebble unlocks automatically, so you can first put the new note where you want it. When it's in place, remember to click "🔒 固定位置" again.
 
-DeskPebble 會記住每個視窗的位置和大小，下次打開時還是在同一個地方。如果拔掉了外接螢幕，原本在那個螢幕上的視窗，會在下次打開 DeskPebble（或按「顯示全部」）時，自己搬回主螢幕。
+DeskPebble remembers where each window is and how big it is, so next time it opens in the same place. If you unplug an external screen, the windows that were on it move back to the main screen by themselves the next time you open DeskPebble (or click "Show all").
 
-## 4. 看月曆
+## 4. Read the calendar
 
 ```
 ┌──────────────────────────┐
@@ -95,186 +97,186 @@ DeskPebble 會記住每個視窗的位置和大小，下次打開時還是在同
 │ 日  一  二  三  四  五  六 │
 │     1   2   3   4   5   6 │
 │  7  8   9  10  11  12  13 │
-│ (14)15  16• 17  18  19  20 │   ( ) = 今天   • = 有事件
+│ (14)15  16• 17  18  19  20 │   ( ) = today   • = has events
 │ 21 22  23  24• 25  26  27 │
 │ 28 29  30  31   1   2   3 │
 └──────────────────────────┘
 ```
 
-- 按 **‹** 看上個月，按 **›** 看下個月。
-- 點中間的「**2026 年 12 月**」，會回到這個月。
-- **今天**的日期有一個圓形的底色。
-- **星期日**那一欄的字是紅色的。
-- 最左邊的小字是「**第幾週**」：有 1 月 1 日的那一週是第 1 週。
-- 上個月和下個月的日期顏色比較淡，也可以點。
-- **有事件的日期**會有一個小記號。把滑鼠停在上面一下下，旁邊就會浮出那天的事件。
+- Click **‹** for the previous month and **›** for the next month.
+- Click "**2026 年 12 月**" (December 2026) in the middle to go back to this month.
+- **Today's** date has a round colored background.
+- The **Sunday** column (日) has red text.
+- The small numbers on the far left are **week numbers**: the week that holds 1 January is week 1.
+- Dates from the previous and next month are lighter. You can click them too.
+- **Dates with events** have a small mark. Rest the mouse on one for a moment, and that day's events pop up next to it.
 
-## 5. 記下事件
+## 5. Write down events
 
-**新增事件**
+**Add an event**
 
-1. 在月曆上**點一下日期**，旁邊會出現一個小視窗，上面寫著「2026 年 12 月 14 日的事件」。
-2. 填寫：
-   - **標題**（一定要寫）：例如「交美勞作業」。
-   - **時間**（可以不填）：不填的話就是「整天」。
-   - **備註**（可以不填）：想多寫一點的話，可以寫好幾行。
-3. 按「**儲存**」，或按鍵盤的 **Enter**。
+1. **Click a date** on the calendar. A small window opens next to it, titled with the date, such as "2026 年 12 月 14 日的事件" (events on 14 December 2026).
+2. Fill in:
+   - **Title** (required): for example "Hand in art homework".
+   - **Time** (optional): leave it empty for "all day".
+   - **Note** (optional): if you want to write more, it can be several lines.
+3. Click "**儲存**" (Save), or press **Enter** on the keyboard.
 
-> **小提醒**：在「備註」欄裡按 Enter 是換行，不會儲存。這時請按「儲存」按鈕。
+> **Tip**: pressing Enter in the "Note" box starts a new line instead of saving. Click the "儲存" (Save) button then.
 
-**修改事件**
+**Change an event**
 
-小視窗上面會列出這一天所有的事件。點一下想改的事件，改好以後按「**儲存**」。
+The top of the small window lists all of that day's events. Click the one you want to change, change it, then click "**儲存**" (Save).
 
-**同一天再加一個事件**
+**Add another event on the same day**
 
-按「**＋ 新增事件**」。
+Click "**＋ 新增事件**" (+ New event).
 
-**刪除事件**
+**Delete an event**
 
-1. 點一下想刪除的事件。
-2. 按「**刪除**」，按鈕會變成「**確定刪除？**」。
-3. 在 3 秒內再按一次，事件就刪除了。
+1. Click the event you want to delete.
+2. Click "**刪除**" (Delete). The button changes to "**確定刪除？**" (Really delete?).
+3. Click it again within 3 seconds, and the event is deleted.
 
-刪除的事件**找不回來**，按之前請想清楚。
+A deleted event **can't be brought back**, so think before you click.
 
-**關閉小視窗**
+**Close the small window**
 
-按「**關閉**」，或按鍵盤左上角的 **Esc**。
+Click "**關閉**" (Close), or press **Esc** in the top-left corner of the keyboard.
 
-## 6. 寫便條
+## 6. Write notes
 
-**新增便條**
+**Add a note**
 
-點小圖示，再點「**新增便條**」。螢幕中間偏上會出現一張黃色的便條，直接打字就可以了。
+Click the icon, then click "**新增便條**" (New note). A yellow note appears a little above the middle of the screen. Just start typing.
 
-便條會**自動存檔**，不用按儲存。
+Notes **save automatically**. You don't need to click save.
 
-**把字變粗體**
+**Make words bold**
 
-1. 用滑鼠選取（反白）要變粗的字。
-2. 按快捷鍵：
-   - **Mac**：⌘ Command + B
-   - **Windows**：Ctrl + B
+1. Select (highlight) the words with the mouse.
+2. Press the shortcut:
+   - **Mac**: ⌘ Command + B
+   - **Windows**: Ctrl + B
 
-選取粗體字再按一次，就會變回一般的字。
+Select bold words and press it again to make them normal.
 
-> **小提醒**：便條沒有標題欄。想要標題的話，就把第一行變成粗體。
+> **Tip**: notes have no title field. If you want a title, make the first line bold.
 
-**放網址連結**
+**Add web links**
 
-- 打出以 `http://` 或 `https://` 開頭的網址，再按一下空白鍵或 Enter，網址就會變成連結。
-- 貼上的網址會馬上變成連結。
-- 想讓一段文字變成連結：
-  1. 選取那段文字。
-  2. 按 **⌘ Command + K**（Mac）或 **Ctrl + K**（Windows）。
-  3. 輸入網址（例如 `example.com`，前面的 `https://` 可以不打）。
-  4. 按「**確定**」或 Enter。
+- Type a web address that starts with `http://` or `https://`, then press Space or Enter: the address becomes a link.
+- A pasted web address becomes a link right away.
+- To turn some words into a link:
+  1. Select the words.
+  2. Press **⌘ Command + K** (Mac) or **Ctrl + K** (Windows).
+  3. Type the address (for example `example.com`; you can leave out the `https://` at the front).
+  4. Click "**確定**" (OK) or press Enter.
 
-**打開連結**
+**Open a link**
 
-直接點一下連結，就會用瀏覽器打開。
+Just click the link, and it opens in your browser.
 
-**修改連結裡的字**
+**Change the words inside a link**
 
-用滑鼠點連結會直接打開網頁，所以請先點連結旁邊，再用鍵盤的方向鍵把游標移進連結裡，然後打字。
+Clicking a link opens the web page, so first click just next to the link, then use the arrow keys to move the cursor into it, and type.
 
-**右鍵選單**
+**Right-click menu**
 
-在便條上按滑鼠**右鍵**，會出現這些選項：
+Right-click a note to see these choices:
 
-- 粗體
-- 設定連結…
-- 移除連結（游標在連結上時才會出現）
-- 紙張顏色
-- 新增便條
-- 刪除便條…
+- 粗體 (Bold)
+- 設定連結… (Set link…)
+- 移除連結 (Remove link; only shown when the cursor is on a link)
+- 紙張顏色 (Paper color)
+- 新增便條 (New note)
+- 刪除便條… (Delete note…)
 
-> Mac 的觸控板：用兩根手指一起點一下，就是按右鍵。
+> Mac trackpad: click with two fingers together to right-click.
 
-**換紙的顏色**
+**Change the paper color**
 
-右鍵 →「**紙張顏色**」→ 選一個顏色：黃、綠、粉紅、紫、藍、橘、灰、深灰。
+Right-click → "**紙張顏色**" (Paper color) → pick a color: yellow, green, pink, purple, blue, orange, gray, dark gray.
 
-**刪除便條**
+**Delete a note**
 
-右鍵 →「**刪除便條…**」→ 按「**刪除**」。
+Right-click → "**刪除便條…**" (Delete note…) → click "**刪除**" (Delete).
 
-刪除的便條**找不回來**，按之前請想清楚。
+A deleted note **can't be brought back**, so think before you click.
 
-## 7. 讓背景透明一點
+## 7. Make the background see-through
 
-1. 點小圖示。
-2. 選「**日曆背景不透明度**」或「**便條背景不透明度**」。
-3. 選一個數字：100%（不透明）、90%、80%、70%、60%、50%。
+1. Click the icon.
+2. Choose "**日曆背景不透明度**" (Calendar background opacity) or "**便條背景不透明度**" (Note background opacity).
+3. Pick a number: 100% (not see-through), 90%, 80%, 70%, 60%, 50%.
 
-數字越小，背景越透明，越看得到後面的桌布。只有背景會變透明，字還是一樣清楚。
+The smaller the number, the more see-through the background, and the more of your wallpaper shows behind it. Only the background changes; the text stays just as clear.
 
-## 8. 暫時藏起來
+## 8. Hide everything for a while
 
-點小圖示 →「**隱藏全部**」，月曆和便條會全部藏起來。
+Click the icon → "**隱藏全部**" (Hide all), and the calendar and notes all hide.
 
-想讓它們回來：點小圖示 →「**顯示全部**」。
+To bring them back: click the icon → "**顯示全部**" (Show all).
 
-## 9. 開機時自動打開
+## 9. Open automatically at startup
 
-點小圖示 →「**開機時啟動**」，前面出現打勾就完成了。再點一次可以取消。
+Click the icon → "**開機時啟動**" (Start at login). When a check mark appears in front of it, you're done. Click it again to turn it off.
 
-> **Mac 小提醒**：請從「應用程式」資料夾打開 DeskPebble，再打開這個選項。電腦開機時，會打開的是「打開這個選項的那一個 DeskPebble」。
+> **Mac tip**: open DeskPebble from the Applications folder first, then turn on this option. When the computer starts, the DeskPebble that opens is "the copy that turned this option on".
 
-## 10. 關掉 DeskPebble
+## 10. Quit DeskPebble
 
-點小圖示 →「**結束 DeskPebble**」。
+Click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
 
-DeskPebble 會先把便條存好再關掉。
+DeskPebble saves your notes first, then quits.
 
-## 11. 你的資料放在哪裡
+## 11. Where your data is kept
 
-事件、便條和設定都存在你自己的電腦裡，**不會上傳到網路**。
+Events, notes and settings are all kept on your own computer. **Nothing is uploaded to the internet.**
 
-| 電腦 | 資料夾 |
+| Computer | Folder |
 |---|---|
 | Mac | `~/Library/Application Support/com.deskpebble.desktop/` |
 | Windows | `%APPDATA%\com.deskpebble.desktop\` |
 
-資料夾裡有這些檔案：
+The folder holds these files:
 
-| 檔案 | 裡面是什麼 |
+| File | What's inside |
 |---|---|
-| `events.json` | 事件 |
-| `notes.json` | 便條 |
-| `settings.json` | 視窗的位置、透明度、有沒有鎖定 |
-| `*.json.bak` | DeskPebble 自動做的備份 |
+| `events.json` | Events |
+| `notes.json` | Notes |
+| `settings.json` | Window positions, opacity, whether it is locked |
+| `*.json.bak` | Backups DeskPebble makes by itself |
 
-**打開這個資料夾**
+**Open this folder**
 
-- **Mac**：
-  1. 點一下桌面，讓 Finder 在最前面。
-  2. 在最上面的選單選「前往」→「前往檔案夾…」（或按 ⇧ Shift + ⌘ Command + G）。
-  3. 貼上 `~/Library/Application Support/com.deskpebble.desktop/`，按 Enter。
-- **Windows**：
-  1. 按 **Win + R**（Win 是有視窗圖案的那個鍵）。
-  2. 貼上 `%APPDATA%\com.deskpebble.desktop`，按 Enter。
+- **Mac**:
+  1. Click the desktop so Finder is in front.
+  2. In the menu at the top, choose Go → Go to Folder… (or press ⇧ Shift + ⌘ Command + G).
+  3. Paste `~/Library/Application Support/com.deskpebble.desktop/` and press Enter.
+- **Windows**:
+  1. Press **Win + R** (Win is the key with the Windows logo).
+  2. Paste `%APPDATA%\com.deskpebble.desktop` and press Enter.
 
-> 第一次打開 DeskPebble 時，還沒有新增或移動任何東西，這個資料夾可能還不存在。這是正常的。
+> When you first open DeskPebble and haven't added or moved anything yet, this folder may not exist. This is normal.
 
-**自己備份**
+**Make your own backup**
 
-1. 先結束 DeskPebble（第 10 步）。
-2. 把整個資料夾複製到隨身碟或其他安全的地方。
+1. Quit DeskPebble first (section 10).
+2. Copy the whole folder to a USB drive or another safe place.
 
-**把備份放回去**
+**Put a backup back**
 
-1. 先結束 DeskPebble。
-2. 把備份的檔案複製回上面那個資料夾（沒有這個資料夾的話，就自己建一個，名字要一模一樣）。
-3. 再打開 DeskPebble。
+1. Quit DeskPebble first.
+2. Copy the backed-up files back into the folder above (if the folder doesn't exist, create it yourself, with exactly the same name).
+3. Open DeskPebble again.
 
-## 12. 還不能做的事
+## 12. Not available yet
 
-這些功能目前還沒有：
+These features don't exist yet:
 
-- 每週、每月自動重複的事件
-- 時間到了跳出提醒
-- 在兩台電腦之間同步資料
-- 農曆和國定假日
-- 便條的斜體、底線、項目清單
+- Events that repeat automatically every week or month
+- Pop-up reminders when the time comes
+- Syncing your data between two computers
+- The lunar calendar and public holidays
+- Italic, underline and bulleted lists in notes

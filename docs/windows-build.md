@@ -1,40 +1,42 @@
-# DeskPebble：在 Windows 10 上編譯與測試
+# DeskPebble: build and test on Windows 10
 
-第 5 階段的程式碼（`src-tauri/src/desktop/win.rs`）只會在 Windows 上編譯，Mac 上無法檢查。請照下面的步驟在 Win10 工作機上編譯和測試。如果出現編譯錯誤，把完整的錯誤訊息貼給我就好。
+English | [繁體中文](windows-build.zh-TW.md)
 
-第一次在 Windows 上編譯的話，[入門教學](guide/build-windows.md)有每一步的詳細說明和常見錯誤；這份文件是給開發者的精簡版，加上完整的測試清單。
+The phase 5 code (`src-tauri/src/desktop/win.rs`) compiles only on Windows; it can't be checked on a Mac. Follow the steps below to build and test it on the Win10 work PC. If you get compile errors, just paste me the full error message.
 
-## 1. 安裝編譯環境（只需要做一次）
+If this is your first build on Windows, the [beginner guide](guide/build-windows.md) explains every step in detail, with common errors. This document is the short version for developers, plus the full test checklist.
 
-1. **Visual Studio Build Tools**（2022 或更新的版本，https://visualstudio.microsoft.com/visual-cpp-build-tools/）
-   - 安裝時勾選「使用 C++ 的桌面開發」（Desktop development with C++）。
-   - 右側清單保留預設的 MSVC 和 Windows SDK。
-2. **Rust**（https://rustup.rs）：下載 `rustup-init.exe`，全部用預設選項（MSVC 工具鏈）。
-3. **Node.js 24 LTS**（https://nodejs.org）：前端測試直接執行 TypeScript，需要 24 以上。
-4. **Git for Windows**（如果還沒有裝）。
-5. **WebView2 Runtime**：Win10 通常已經有（「設定 → 應用程式」裡名稱有 WebView2 的項目）。沒有也沒關係，安裝檔會自動下載。
+## 1. Install the build environment (only once)
 
-裝完後開一個新的命令提示字元，確認版本：
+1. **Visual Studio Build Tools** (2022 or later, https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+   - During installation, check "Desktop development with C++".
+   - Keep the default MSVC and Windows SDK in the list on the right.
+2. **Rust** (https://rustup.rs): download `rustup-init.exe` and use all the default options (MSVC toolchain).
+3. **Node.js 24 LTS** (https://nodejs.org): the frontend tests run TypeScript directly, which needs 24 or later.
+4. **Git for Windows** (if it isn't installed yet).
+5. **WebView2 Runtime**: Win10 usually has it already (an item with WebView2 in its name under "Settings → Apps"). If not, that's fine: the installer downloads it automatically.
+
+After installing, open a new Command Prompt and check the versions:
 
 ```
 rustc --version
 node --version
 ```
 
-## 2. 取得程式碼
+## 2. Get the code
 
-`main` 分支包含全部內容，clone 下來就可以直接編譯，不用切換分支：
+The `main` branch has everything. Clone it and build directly, no need to switch branches:
 
 ```
 git clone https://github.com/grtfou/deskpebble.git
 cd deskpebble
 ```
 
-以後要更新到最新版本，在 `deskpebble` 資料夾裡執行 `git pull`。
+To update to the latest version later, run `git pull` in the `deskpebble` folder.
 
-## 3. 編譯
+## 3. Build
 
-在專案資料夾裡依序執行：
+In the project folder, run in order:
 
 ```
 npm ci
@@ -45,49 +47,49 @@ cd ..
 npm run tauri build -- --bundles nsis
 ```
 
-- 第一次編譯會花幾分鐘。
-- 安裝檔：`src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe`。
-- 不想安裝的話，也可以直接執行 `src-tauri\target\release\deskpebble.exe`。
+- The first build takes a few minutes.
+- Installer: `src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe`.
+- If you'd rather not install it, you can also run `src-tauri\target\release\deskpebble.exe` directly.
 
-## 4. 測試
+## 4. Test
 
-- 照計畫書**附錄 B** 逐項測試。
-- 先用測試資料夾，不影響正式資料：
+- Go through the plan's **appendix B** item by item.
+- Use a test folder first, so your real data isn't affected:
 
   ```
   src-tauri\target\release\deskpebble.exe --data-dir=C:\Temp\deskpebble-test
   ```
 
-- **記憶體**：開日曆和 5 張便條，閒置 1 分鐘後執行：
+- **Memory**: open the calendar and 5 notes, leave them idle for 1 minute, then run:
 
   ```
   powershell -ExecutionPolicy Bypass -File scripts\measure-mem.ps1 -Seconds 60
   ```
 
-  - 便條和日曆沒在使用時，會請 WebView2 降低記憶體用量。想比較差異，可以加上 `--spike-normal-memory` 重開，再量一次。
-- **除錯用參數**：
-  - `--spike-normal-level`：不套用桌面層設定（工具視窗樣式、桌面擁有者），用來判斷問題是不是桌面層造成的。
-  - `--spike-no-desktop-owner`：保留工具視窗樣式，但不把擁有者設成桌面視窗；Win+D 只靠「桌面變成前景時顯示回來」的備案處理。
-  - `--spike-debug`：在視窗上顯示滑鼠事件。
+  - When the notes and the calendar are not in use, DeskPebble asks WebView2 to use less memory. To compare, restart with `--spike-normal-memory` and measure again.
+- **Debug flags**:
+  - `--spike-normal-level`: don't apply the desktop-layer settings (tool-window style, desktop owner), to tell whether a problem comes from the desktop layer.
+  - `--spike-no-desktop-owner`: keep the tool-window style, but don't make the desktop window the owner; Win+D is then handled only by the fallback that "shows the windows again when the desktop comes to the front".
+  - `--spike-debug`: show mouse events on the windows.
 
-## 5. 檔案位置
+## 5. File locations
 
-| 內容 | 位置 |
+| What | Where |
 |---|---|
-| 資料檔（事件、便條、設定） | `%APPDATA%\com.deskpebble.desktop\` |
-| 錯誤紀錄（網頁和程式本身的錯誤） | `%LOCALAPPDATA%\com.deskpebble.desktop\logs\deskpebble.log` |
-| 開機啟動 | 登錄檔 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` 裡的 DeskPebble |
+| Data files (events, notes, settings) | `%APPDATA%\com.deskpebble.desktop\` |
+| Error log (errors from the pages and the app itself) | `%LOCALAPPDATA%\com.deskpebble.desktop\logs\deskpebble.log` |
+| Start at login | DeskPebble under the registry key `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` |
 
-## 6. 回報
+## 6. Report
 
-請把這些結果傳給我（文字或截圖都可以）：
+Please send me these results (text or screenshots are both fine):
 
-1. 編譯是否成功；失敗的話，附上完整錯誤訊息。
-2. 附錄 B 每一項的結果，特別是：
-   - 按 Win+D 和工作列最右邊的「顯示桌面」之後，日曆和便條還在不在；
-   - 工作列和 Alt+Tab 裡有沒有出現 DeskPebble 的視窗；
-   - 縮放比例 100%／125%／150% 時，位置和大小是否正確；
-   - 重新啟動「Windows 檔案總管」（工作管理員 → Windows 檔案總管 → 重新啟動）後，日曆和便條是否還在（如果消失了，約 2 秒內會自己回來）；接著再按一次 Win+D，視窗是否還在；
-   - 如果 Win+D 有問題，或檔案總管卡住時 DeskPebble 也跟著卡住，改用 `--spike-no-desktop-owner` 再試一次，比較兩種做法。
-3. `measure-mem.ps1` 的輸出（有加和沒加 `--spike-normal-memory` 各一次）。
-4. 錯誤紀錄檔的內容（如果有的話）。
+1. Whether the build succeeded; if it failed, the full error message.
+2. The result of each item in appendix B, especially:
+   - after pressing Win+D and the "Show desktop" button at the far right of the taskbar, whether the calendar and notes are still there;
+   - whether any DeskPebble window shows up in the taskbar or Alt+Tab;
+   - at 100% / 125% / 150% display scaling, whether positions and sizes are correct;
+   - after restarting "Windows Explorer" (Task Manager → Windows Explorer → Restart), whether the calendar and notes are still there (if they disappeared, they come back by themselves within about 2 seconds); then press Win+D once more and check that the windows are still there;
+   - if Win+D has problems, or DeskPebble freezes along with a frozen Explorer, try again with `--spike-no-desktop-owner` and compare the two approaches.
+3. The output of `measure-mem.ps1` (once with and once without `--spike-normal-memory`).
+4. The contents of the error log (if there is anything).

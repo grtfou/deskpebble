@@ -1,39 +1,41 @@
 # DeskPebble
 
-DeskPebble 是放在電腦桌面上的小工具，只做兩件事：
+English | [繁體中文](README.zh-TW.md)
 
-- **月曆**：看日期，也可以在某一天記下要做的事（叫做「事件」）。
-- **便條紙**：寫下提醒。可以換顏色、把字變**粗體**，也可以放能點開的網址。
+DeskPebble is a small tool that lives on your computer's desktop. It does only two things:
 
-月曆和便條都貼在桌面上，不會擋住你正在用的視窗。你可以把它們拖到喜歡的位置，再鎖住，它們就不會被拖走。DeskPebble 用的電腦資源很少，一直開著也沒關係。
+- **Calendar**: see the dates, and write down what you need to do on a day (these are called "events").
+- **Sticky notes**: write reminders. You can change their color, make words **bold**, and add web addresses you can click.
 
-可以在這些電腦上使用：
+The calendar and the notes stay on the desktop, so they never cover the windows you are using. You can drag them where you like and then lock them, so they won't get dragged away. DeskPebble uses very few computer resources, so it is fine to leave it running all the time.
 
-- **macOS**：在 Intel 晶片的 Mac 上測試過。
-- **Windows 10**：還在測試中。
+It works on these computers:
 
-## 說明文件
+- **macOS**: tested on Macs with Intel chips.
+- **Windows 10**: still being tested.
 
-| 我想要… | 請看 |
+## Documentation
+
+| I want to… | Read |
 |---|---|
-| 學會怎麼用 DeskPebble | [使用說明](docs/guide/using.md) |
-| 在 Mac 上自己做出 DeskPebble | [在 Mac 上編譯](docs/guide/build-mac.md) |
-| 在 Windows 10 上自己做出 DeskPebble | [在 Windows 10 上編譯](docs/guide/build-windows.md) |
-| 在 Windows 10 上做完整測試、回報結果 | [Windows 測試清單](docs/windows-build.md) |
-| 了解程式是怎麼設計的 | [實作計畫書](docs/implementation-plan.md) |
+| Learn how to use DeskPebble | [User guide](docs/guide/using.md) |
+| Build DeskPebble myself on a Mac | [Build on a Mac](docs/guide/build-mac.md) |
+| Build DeskPebble myself on Windows 10 | [Build on Windows 10](docs/guide/build-windows.md) |
+| Fully test DeskPebble on Windows 10 and report the results | [Windows test checklist](docs/windows-build.md) |
+| Understand how the program is designed | [Implementation plan](docs/implementation-plan.md) |
 
-「編譯」的意思是：把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。DeskPebble 沒有現成的安裝檔可以下載，要照上面的教學自己編譯。
+"Building" means turning the code (text written for people to read) into a program the computer can run directly. DeskPebble has no ready-made installer to download, so follow the guides above to build it yourself.
 
-## 給開發者
+## For developers
 
-在專案資料夾裡執行：
+In the project folder, run:
 
 ```bash
-npm ci                                  # 安裝前端套件
-npm test                                # 前端測試
-cd src-tauri && cargo test && cd ..     # Rust 測試
-npm run tauri build -- --bundles app    # macOS：做出 DeskPebble.app
-npm run tauri build -- --bundles nsis   # Windows：做出安裝檔
+npm ci                                  # install frontend packages
+npm test                                # frontend tests
+cd src-tauri && cargo test && cd ..     # Rust tests
+npm run tauri build -- --bundles app    # macOS: build DeskPebble.app
+npm run tauri build -- --bundles nsis   # Windows: build the installer
 ```
 
-技術：Tauri 2（Rust）＋ TypeScript ＋ Vite，前端沒有使用框架。
+Tech: Tauri 2 (Rust) + TypeScript + Vite, with no frontend framework.

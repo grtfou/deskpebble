@@ -1,119 +1,125 @@
-# DeskPebble 實作計畫書
+# DeskPebble implementation plan
 
-> 版本：v1（2026-12-14）
-> 狀態：已確認。第 0～2 階段已完成（2026-12-14）；第 3、4 階段實作完成，等待實機確認與 24 小時觀察；第 5 階段程式碼已寫好，等待在 Win10 上編譯與實測（步驟見 `docs/windows-build.md`）；全面程式碼審查見附錄 I；入門教學在 `docs/guide/`。
+English | [繁體中文](implementation-plan.zh-TW.md)
 
-DeskPebble 是常駐在桌面的小工具，只做兩件事：**桌面月曆**和**便條紙**。兩者都可以拖曳到想要的位置，確定後鎖定。整體以「低資源」為優先。
+> Version: v1 (2026-12-14)
+> Status: confirmed. Phases 0–2 are done (2026-12-14). Phases 3 and 4 are implemented and await confirmation in the real app and a 24-hour observation. The phase 5 code is written and awaits a build and tests on Win10 (steps in `docs/windows-build.md`). The full code review is in appendix I; beginner guides are in `docs/guide/`.
+>
+> The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
----
-
-## 1. 範圍
-
-### 1.1 第一版功能
-
-**日曆**
-- 單月格狀顯示，週日為一週的第一天；今天會標亮。
-- 每週左側用小字顯示該年第幾週（包含 1 月 1 日的那一週是第 1 週）。
-- 標題列可以切換上一月、下一月；點標題回到本月。
-- 點日期會開啟事件編輯視窗，可以新增、修改、刪除事件，一天可以有多筆。
-- 有事件的日期顯示小記號；滑鼠移上去約 0.3 秒後，浮出該日的事件列表。
-- 事件欄位：標題（必填）、時間（選填）、備註（選填）。
-
-**便條紙**
-- 可以開多張，每張是獨立視窗；**沒有標題欄位**，需要標題就用粗體。
-- 8 種紙色。
-- 支援**粗體**和**超連結**：
-  - 輸入或貼上 `http(s)://` 網址，會自動變成連結。
-  - 選取文字後按 Cmd／Ctrl + K，可以設定連結網址。
-  - 點連結會用預設瀏覽器開啟。
-- 自動存檔；刪除前會先確認。
-
-**共通**
-- 拖曳移動、調整大小，然後「鎖定位置」。
-- 背景透明度可調，日曆和便條分開設定。
-- 系統匣選單：Mac 的選單列圖示、Windows 的通知區圖示。
-- 開機自動啟動。
-- 平台：macOS（Intel）與 Windows 10。
-
-### 1.2 第一版不做
-- 農曆、國定假日
-- 深淺色主題（固定一套外觀）
-- 同步、簽章、公證、對外發佈
-- 便條的斜體、底線、清單
-- 重複事件、到時間通知（第二版候選）
+DeskPebble is a small tool that stays on the desktop and does only two things: a **desktop calendar** and **sticky notes**. Both can be dragged where you want them and locked once they're in place. Low resource use comes first throughout.
 
 ---
 
-## 2. 決策紀錄
+## 1. Scope
 
-| 項目 | 決定 | 來源 |
+### 1.1 Features in v1
+
+**Calendar**
+- One month in a grid, weeks start on Sunday; today is highlighted.
+- Small week numbers on the left of each week (the week that holds 1 January is week 1).
+- The title bar switches to the previous or next month; clicking the title goes back to this month.
+- Clicking a date opens the event editor, where you can add, change and delete events; a day can have several.
+- Dates with events show a small mark; resting the mouse on one for about 0.3 s pops up that day's list of events.
+- Event fields: title (required), time (optional), note (optional).
+
+**Sticky notes**
+- Any number of notes, each its own window; **no title field**: use bold if you need a title.
+- 8 paper colors.
+- **Bold** and **links**:
+  - A typed or pasted `http(s)://` address becomes a link automatically.
+  - Select text and press Cmd/Ctrl + K to set a link address.
+  - Clicking a link opens it in the default browser.
+- Autosave; asks before deleting.
+
+**Shared**
+- Drag to move, resize, then "lock position".
+- Adjustable background opacity, set separately for the calendar and the notes.
+- Tray menu: the menu bar icon on Mac, the notification area icon on Windows.
+- Start at login.
+- Platforms: macOS (Intel) and Windows 10.
+
+### 1.2 Not in v1
+- Lunar calendar, public holidays
+- Light and dark themes (one fixed look)
+- Sync, code signing, notarization, public release
+- Italics, underline and lists in notes
+- Recurring events, reminders at a set time (v2 candidates)
+
+---
+
+## 2. Decision log
+
+| Item | Decision | Source |
 |---|---|---|
-| 技術選型 | Tauri 2（Rust + 系統 WebView），一套程式碼 | 你確認 |
-| 平台 | macOS（Intel）＋ Windows 10；先在 Mac 完成，再到 Win10 實測 | 你確認 |
-| 事件欄位 | 標題、時間（選填）、備註（選填） | 你確認 |
-| 農曆／國定假日 | 不做 | 你確認 |
-| 便條格式 | 粗體＋可點的超連結，沒有標題欄位 | 你確認 |
-| Hover 提示 | 自己做浮窗（約 0.3 秒出現、可多行） | 你確認 |
-| 外觀 | 深色半透明風格，不做主題，週日起始，透明度可調 | 你確認 |
-| 週數 | 每週左側小字顯示第幾週；包含 1 月 1 日的那一週是第 1 週（跨年的那一列算新年度第 1 週） | 你要求週數；計算方式是預設，可改成 ISO 8601 |
-| 同步／發佈 | 不做，只給自己用 | 你確認 |
-| 設定連結文字（Cmd／Ctrl + K） | 做 | 預設，可改 |
-| 點連結 | 直接點一下就開啟瀏覽器 | 預設，可改 |
-| 貼上內容 | 一律貼成純文字（網址會自動變連結），避免帶進其他格式 | 預設，可改 |
-| 設定畫面 | 不做設定視窗；透明度、開機啟動都放在系統匣選單 | 預設，可改 |
-| 視覺素材 | 全部自己設計，不使用其他軟體的圖檔 | 預設 |
-| 前端 | TypeScript ＋ Vite，**不用 React 等框架**，因為每個視窗都會各自載入一份 | 預設 |
+| Tech | Tauri 2 (Rust + the system WebView), one codebase | You confirmed |
+| Platforms | macOS (Intel) + Windows 10; finish on the Mac first, then test on Win10 | You confirmed |
+| Event fields | Title, time (optional), note (optional) | You confirmed |
+| Lunar calendar / public holidays | Not done | You confirmed |
+| Note format | Bold + clickable links, no title field | You confirmed |
+| Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
+| Look | Dark, semi-transparent style, no themes, weeks start on Sunday, adjustable opacity | You confirmed |
+| Week numbers | A small week number on the left of each week; the week that holds 1 January is week 1 (the row that spans the new year counts as week 1 of the new year) | You asked for week numbers; the counting method is a default and can change to ISO 8601 |
+| Sync / release | Not done, for your own use only | You confirmed |
+| Set link text (Cmd/Ctrl + K) | Done | Default, can change |
+| Clicking a link | A single click opens the browser | Default, can change |
+| Pasted content | Always pasted as plain text (addresses still become links), so no other formatting comes in | Default, can change |
+| Settings | No settings window; opacity and start at login are in the tray menu | Default, can change |
+| Visual assets | All designed ourselves; no images from other software | Default |
+| Frontend | TypeScript + Vite, **no framework such as React**, because every window loads its own copy | Default |
 
 ---
 
-## 3. 技術架構
+## 3. Architecture
 
-### 3.1 程序與視窗
+### 3.1 Processes and windows
 
 ```
-DeskPebble 主程式（Rust）：資料讀寫、系統匣、視窗管理、平台專屬設定
- ├─ calendar        日曆視窗（常駐）
- ├─ note-<id> × N   便條視窗（常駐，一張一個）
- ├─ tooltip         hover 浮窗（第一次 hover 時建立，之後隱藏重用）
- └─ editor          事件編輯視窗（點日期時建立，關閉就銷毀）
+DeskPebble main program (Rust): data, tray, window management, platform settings
+ ├─ calendar        calendar window (always open)
+ ├─ note-<id> × N   note windows (always open, one per note)
+ ├─ tooltip         hover popup (made on the first hover, then hidden and reused)
+ └─ editor          event editor (made when a date is clicked, destroyed when closed)
 ```
 
-每個視窗都是一個 WebView，也就是一個獨立的網頁程序。在這台 Mac 上實測，每多一個視窗約增加 8.5 MB。所以：
-- **常駐的只有日曆和便條。**
-- 編輯視窗用完就銷毀，把記憶體還回去。
-- 浮窗只建立一次，之後重複使用，避免每次 hover 都重新開程序（重開會慢）。
+Each window is a WebView, that is, a separate web process. Measured on this Mac, each extra window adds about 8.5 MB. So:
+- **Only the calendar and the notes stay open.**
+- The editor is destroyed after use, giving the memory back.
+- The popup is made only once and reused, so a hover doesn't start a new process each time (which would be slow).
 
-### 3.2 資料流
+### 3.2 Data flow
 
-- **Rust 端是唯一的資料來源。** 前端透過 Tauri 的 command 讀寫，不直接碰檔案。
-- 資料變動後，Rust 發出事件通知相關視窗重畫。例如事件存檔後，通知日曆視窗更新小記號。
-- 主要 command：
+- **Rust is the only source of data.** The frontend reads and writes through Tauri commands and never touches files.
+- After a change, Rust emits an event so the affected windows redraw. For example, after an event is saved, the calendar window is told to update its marks.
+- Main commands:
 
-| Command | 用途 |
+| Command | Purpose |
 |---|---|
-| `list_events(from, to)` | 取得一段日期內（含頭尾）的事件；日曆傳入月曆格第一天和最後一天 |
-| `save_event(event)` / `delete_event(id)` | 新增、修改、刪除事件 |
-| `open_editor(date)` | 開啟或聚焦事件編輯視窗 |
-| `show_tooltip(date, rect)` / `hide_tooltip()` | 顯示、隱藏 hover 浮窗 |
-| `tooltip_ready()` / `place_tooltip(seq, w, h)` | 浮窗頁面載入後取得內容；排好版後回報大小，由 Rust 調整位置並顯示 |
-| `create_note()` / `show_note_menu(id, inLink)` | 新增便條、顯示便條的右鍵選單（粗體、連結、紙色、新增、刪除都從選單進行） |
-| `get_note(id)` / `save_note_content(id, md)` | 讀寫便條內容（紙色從右鍵選單改） |
-| `open_link(url)` | 用預設瀏覽器開啟連結；只接受 http、https、mailto |
-| `get_settings()` / `set_locked(bool)` | 設定（透明度只從系統匣選單改，不需要 command） |
+| `list_events(from, to)` | Get the events in a date range (both ends included); the calendar passes the first and last day of its grid |
+| `save_event(event)` / `delete_event(id)` | Add, change, delete events |
+| `open_editor(date)` | Open or focus the event editor |
+| `show_tooltip(date, rect)` / `hide_tooltip()` | Show or hide the hover popup |
+| `tooltip_ready()` / `place_tooltip(seq, w, h)` | The popup page gets its content after it loads; after layout it reports its size, and Rust positions and shows it |
+| `create_note()` / `show_note_menu(id, inLink)` | Add a note; show a note's right-click menu (bold, links, paper color, new and delete all go through the menu) |
+| `get_note(id)` / `save_note_content(id, md)` | Read and write a note's content (the paper color is changed from the right-click menu) |
+| `open_link(url)` | Open a link in the default browser; accepts only http, https and mailto |
+| `get_settings()` / `set_locked(bool)` | Settings (opacity is changed only from the tray menu, so it needs no command) |
 
-### 3.3 專案結構
+### 3.3 Project layout
 
 ```
 deskpebble/
-├─ README.md                     專案介紹與文件目錄
+├─ README.md                     project introduction and list of documents
+├─ CLAUDE.md, doc/               instructions, project overview and handoff for AI agents
 ├─ docs/implementation-plan.md
-├─ docs/windows-build.md         Win10 編譯與測試步驟（第 5 階段）
-├─ docs/guide/                   給一般使用者的入門教學：使用說明、Mac 編譯、Win10 編譯
+├─ docs/windows-build.md         Win10 build and test steps (phase 5)
+├─ docs/guide/                   beginner guides for everyday users: user guide, Mac build, Win10 build
+│                                (each document also has a Traditional Chinese copy, name.zh-TW.md)
 ├─ package.json / vite.config.ts / tsconfig.json
-├─ src/                          前端（TypeScript，無框架）
-│  ├─ shared/                    共用：api.ts（包裝 invoke）、theme.css、
-│  │                             markdown.ts（便條格式轉換）、dates.ts（月曆格計算）、
-│  │                             frame.ts（拖曳／調整大小／鎖定 UI）
+├─ src/                          frontend (TypeScript, no framework)
+│  ├─ shared/                    shared: api.ts (wraps invoke), theme.css,
+│  │                             markdown.ts (note format), dates.ts (month grid),
+│  │                             frame.ts (drag / resize / lock UI)
 │  ├─ calendar/  index.html main.ts calendar.css
 │  ├─ note/      index.html main.ts note.css
 │  ├─ editor/    index.html main.ts editor.css
@@ -121,41 +127,41 @@ deskpebble/
 ├─ src-tauri/
 │  ├─ Cargo.toml / tauri.conf.json / capabilities/default.json / icons/
 │  └─ src/
-│     ├─ main.rs                 啟動、外掛註冊
-│     ├─ model.rs                資料結構、輸入檢查
-│     ├─ state.rs                記憶體中的唯一資料，改了就存檔
-│     ├─ store.rs                JSON 讀寫、原子寫入、備份、版本升級
-│     ├─ commands.rs             給前端呼叫的 command
-│     ├─ window_manager.rs       建立／還原視窗、位置記憶、鎖定
-│     ├─ tray.rs                 系統匣選單
-│     └─ desktop/                平台專屬：桌面層設定
+│     ├─ main.rs                 startup, plugin registration
+│     ├─ model.rs                data types, input checks
+│     ├─ state.rs                the only copy of the data, in memory; saves on change
+│     ├─ store.rs                JSON read/write, atomic writes, backups, version upgrades
+│     ├─ commands.rs             commands the frontend calls
+│     ├─ window_manager.rs       create/restore windows, remember positions, lock
+│     ├─ tray.rs                 tray menu
+│     └─ desktop/                platform-specific: desktop layer settings
 │        ├─ mod.rs
 │        ├─ macos.rs
 │        └─ win.rs
-├─ tests/                        前端單元測試（Node 內建測試，`npm test`）
+├─ tests/                        frontend unit tests (Node's built-in test runner, `npm test`)
 └─ scripts/
-   ├─ measure-mem.sh             Mac：加總主程式與所屬 WebKit 程序的記憶體／CPU
-   ├─ memreport.swift            measure-mem.sh 使用的量測程式
-   └─ measure-mem.ps1            Windows：同上（第 5 階段）
+   ├─ measure-mem.sh             Mac: sums memory/CPU of the main program and its WebKit processes
+   ├─ memreport.swift            the measuring program used by measure-mem.sh
+   └─ measure-mem.ps1            Windows: the same (phase 5)
 ```
 
-### 3.4 使用的 Tauri 外掛
+### 3.4 Tauri plugins
 
-| 外掛 | 用途 |
+| Plugin | Purpose |
 |---|---|
-| `tauri-plugin-single-instance` | 防止開兩份，避免兩份程式同時寫同一個檔 |
-| `tauri-plugin-autostart` | 開機啟動（Mac 用 LaunchAgent，Windows 用登錄檔） |
-| `tauri-plugin-opener` | 用預設瀏覽器開啟連結 |
-| `tauri-plugin-dialog` | 刪除確認對話框 |
-| 內建 `tray-icon` 功能 | 系統匣圖示與選單 |
+| `tauri-plugin-single-instance` | Stops a second copy from running, so two programs never write the same file at once |
+| `tauri-plugin-autostart` | Start at login (LaunchAgent on Mac, registry on Windows) |
+| `tauri-plugin-opener` | Opens links in the default browser |
+| `tauri-plugin-dialog` | Delete confirmation dialog |
+| Built-in `tray-icon` feature | Tray icon and menu |
 
-視窗位置由我們自己存在資料檔裡，**不使用** `tauri-plugin-window-state`。這樣位置和便條內容放在同一處，也方便處理「螢幕拔掉後視窗跑到畫面外」的情況。
+Window positions are kept in our own data files; we **don't use** `tauri-plugin-window-state`. That way positions sit in the same place as note contents, and it's easier to handle windows that end up off screen after a monitor is unplugged.
 
-### 3.5 資料檔
+### 3.5 Data files
 
-存放位置（Tauri 的 app data 目錄，識別碼 `com.deskpebble.desktop`）：
-- Mac：`~/Library/Application Support/com.deskpebble.desktop/`
-- Windows：`%APPDATA%\com.deskpebble.desktop\`
+Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
+- Mac: `~/Library/Application Support/com.deskpebble.desktop/`
+- Windows: `%APPDATA%\com.deskpebble.desktop\`
 
 `events.json`
 ```json
@@ -163,20 +169,20 @@ deskpebble/
   "schemaVersion": 1,
   "events": [
     { "id": "7f3c…", "date": "2026-12-14", "time": "14:30",
-      "title": "牙醫", "note": "記得帶健保卡",
+      "title": "Dentist", "note": "Bring the health insurance card",
       "createdAt": "2026-12-14T05:30:00Z", "updatedAt": "2026-12-14T05:30:00Z" }
   ]
 }
 ```
-- `date` 是本地日期字串，不做時區換算。
-- `time` 和 `note` 可以是 `null`。
+- `date` is a local date string, with no time zone conversion.
+- `time` and `note` can be `null`.
 
 `notes.json`
 ```json
 {
   "schemaVersion": 1,
   "notes": [
-    { "id": "a91e…", "content": "**採買**\n牛奶、雞蛋\n[食譜](https://example.com)",
+    { "id": "a91e…", "content": "**Shopping**\nMilk, eggs\n[Recipe](https://example.com)",
       "color": "yellow", "x": 1200, "y": 80, "width": 240, "height": 240,
       "createdAt": "…", "updatedAt": "…" }
   ]
@@ -193,109 +199,109 @@ deskpebble/
 }
 ```
 
-位置欄位的單位：
-- `x`、`y` 是實體像素（螢幕座標）。
-- `width`、`height` 是邏輯像素（不受縮放比例影響）。
+Units of the position fields:
+- `x`, `y` are physical pixels (screen coordinates).
+- `width`, `height` are logical pixels (not affected by display scaling).
 
-**寫檔安全**
-1. 寫入時先寫 `*.json.tmp`，落盤（fsync）後再改名覆蓋，當機也不會寫壞檔案。
-2. 每次啟動後第一次寫檔前，先把原檔複製成 `*.json.bak`。
-3. 讀檔失敗時：
-   - 改讀 `.bak`；
-   - 壞掉的檔案改名成 `*.json.broken-<時間>` 保留，不會覆蓋掉。
-4. 每個檔案都帶 `schemaVersion`，之後欄位變動時，由升級函式依序轉換。
+**Safe writes**
+1. Writes go to `*.json.tmp` first, are flushed to disk (fsync), then renamed over the file, so a crash can't corrupt it.
+2. Before the first write after each launch, the original file is copied to `*.json.bak`.
+3. When a file can't be read:
+   - the `.bak` is read instead;
+   - the broken file is kept, renamed to `*.json.broken-<time>`, and never overwritten.
+4. Every file has a `schemaVersion`; when fields change later, upgrade functions convert it step by step.
 
-### 3.6 便條內容格式（Markdown 子集）
+### 3.6 Note content format (a Markdown subset)
 
-只支援這些：
+Only these:
 
-| 寫法 | 意義 |
+| Syntax | Meaning |
 |---|---|
-| `**文字**` | 粗體 |
-| `[文字](https://…)` | 自訂文字的連結；只接受 `http`、`https`、`mailto` |
-| 單獨出現的 `https://…` | 顯示時自動變成連結 |
-| 換行 | 換行 |
-| `\*`、`\[`、`\]`、`\\` | 跳脫字元 |
+| `**text**` | Bold |
+| `[text](https://…)` | A link with its own text; only `http`, `https`, `mailto` |
+| A bare `https://…` | Shown as a link automatically |
+| Line break | Line break |
+| `\*`, `\[`, `\]`, `\\` | Escapes |
 
-**轉換流程**
-- 編輯區用 `contenteditable`。
-- 存檔時，把 DOM 正規化成「行 → 文字片段（是否粗體、連結網址）」的中間結構，再輸出 Markdown；載入時反向轉換。
-- 這樣 Mac（WebKit）和 Windows（Chromium）產生的不同 HTML，都會收斂成同一種格式。
+**Conversion**
+- The editor is `contenteditable`.
+- On save, the DOM is normalized into an intermediate structure of "lines → text runs (bold or not, link URL)", then written out as Markdown; loading does the reverse.
+- This way the different HTML that the Mac (WebKit) and Windows (Chromium) produce converges on one format.
 
-**測試**：`markdown.ts` 會附單元測試，涵蓋來回轉換不變、跳脫字元、粗體裡的連結、空行等情況。
+**Tests**: `markdown.ts` comes with unit tests covering round trips, escapes, links inside bold, empty lines and similar cases.
 
 ---
 
-## 4. 桌面層視窗
+## 4. Desktop-layer windows
 
-### 4.1 共通行為
+### 4.1 Shared behavior
 
-**視窗外觀與系統整合**
-- 無邊框、背景透明。
-- 不出現在 Dock、工作列、Cmd+Tab、Alt+Tab。
+**Look and system integration**
+- Borderless, transparent background.
+- Not shown in the Dock, the taskbar, Cmd+Tab or Alt+Tab.
 
-**圖層**
-- 在桌面圖示之上、所有一般視窗之下。
-- 其他視窗蓋過它是正常的。
+**Layer**
+- Above the desktop icons, below all normal windows.
+- Other windows covering it is normal.
 
-**解鎖模式**（第一次啟動時預設解鎖）
-- 每個視窗顯示虛線外框。
-- 上緣有拖曳區（用 `startDragging`），右下角有調整大小的把手（用 `startResizeDragging`）。
-- 角落有「🔒 固定位置」按鈕，按下就鎖定全部視窗。
+**Unlocked mode** (the default on first launch)
+- Every window shows a dashed border.
+- A drag area along the top edge (`startDragging`), and a resize handle in the bottom-right corner (`startResizeDragging`).
+- A "🔒 固定位置" (Lock position) button in a corner locks all windows.
 
-**鎖定模式**
-- 不能拖、不能調整大小。
-- 但**仍能點日期、編輯便條**，滑鼠點擊不會穿透到桌面。
+**Locked mode**
+- No dragging or resizing.
+- But you **can still click dates and edit notes**; mouse clicks don't pass through to the desktop.
 
-**新增便條**
-- 如果目前是鎖定狀態，會自動切回解鎖模式，讓你先把新便條放好位置。
+**Adding a note**
+- If currently locked, it switches back to unlocked automatically, so you can place the new note first.
 
-**建立順序**
-- 視窗先以隱藏狀態建立，設定好位置後才顯示，避免閃一下。
+**Creation order**
+- Windows are created hidden and shown only after their position is set, to avoid a flash.
 
 ### 4.2 macOS
 
-- **App 類型**：設成 `ActivationPolicy::Accessory`，不出現在 Dock 和 Cmd+Tab。
-- **透明背景**：需要開啟 `macOSPrivateApi`。這只影響上架 App Store，自用沒有問題。
-- **在主執行緒上**（透過 `objc2` 取得視窗）設定：
-  - 視窗層級：桌面圖示層的上一層。
-  - collectionBehavior：
-    - `canJoinAllSpaces`：每個桌面空間都顯示。
-    - `stationary`：Mission Control、「點牆紙顯示桌面」時不被推開。
-    - `ignoresCycle`：不參與 Cmd+` 視窗切換。
-- **需要實測確認**：
-  - Tauri（底層的 tao）會不會在顯示或聚焦時把層級改回去；
-  - 無邊框視窗能不能拿到鍵盤焦點；
-  - App 沒有顯示選單列時，Cmd+C／V／X／Z／A 還能不能用。
+- **App type**: `ActivationPolicy::Accessory`, so it isn't in the Dock or Cmd+Tab.
+- **Transparent background**: needs `macOSPrivateApi`. This only matters for the App Store; it's fine for personal use.
+- **On the main thread** (getting the window through `objc2`), set:
+  - Window level: one above the desktop icon level.
+  - collectionBehavior:
+    - `canJoinAllSpaces`: shown on every desktop Space.
+    - `stationary`: not pushed away by Mission Control or by clicking the wallpaper to reveal the desktop.
+    - `ignoresCycle`: not part of Cmd+` window switching.
+- **To confirm by testing**:
+  - whether Tauri (tao underneath) changes the level back when showing or focusing;
+  - whether a borderless window can get keyboard focus;
+  - whether Cmd+C/V/X/Z/A still work when the app shows no menu bar.
 
-  這些都列入第 0 階段的驗證清單。
+  These are all on the phase 0 checklist.
 
-### 4.3 Windows（第 5 階段實作與實測）
+### 4.3 Windows (implemented and tested in phase 5)
 
-- **不出現在工作列和 Alt+Tab**：Tauri 的 `skip_taskbar` 只能隱藏工作列按鈕，Alt+Tab 還是會出現，所以另外加上 `WS_EX_TOOLWINDOW` 樣式。
-- **留在最底層**：使用 `always_on_bottom`。
-- **按 Win+D 不被藏起來**：
-  - 主要作法：把視窗的擁有者設成桌面視窗（Progman），這是桌面小工具常見的作法。
-  - 備案：偵測「顯示桌面」事件後，把視窗重新排回桌面層。
-- **高解析度縮放**：位置存實體像素、尺寸存邏輯像素；在不同縮放比例的螢幕間移動要實測。
-- **WebView2 記憶體**：日曆和便條沒在使用（沒有焦點）時，把 WebView2 設成低記憶體模式（`MemoryUsageTargetLevel = Low`），取得焦點時恢復正常。加上 `--spike-normal-memory` 可以關掉，用來比較。
-- **Win+D 備案的做法**：監聽「前景視窗改變」；桌面（`WorkerW`／`Progman`）變成前景時，把被縮小或隱藏的日曆和便條顯示回來（使用者從選單「隱藏全部」時除外）。
-- **hover 浮窗**：同樣加上工具視窗樣式，不出現在工作列和 Alt+Tab。
-- **相依元件**：WebView2 Runtime 在 Win10 上通常已經有；沒有的話，安裝檔會自動下載。
-- Windows 專屬的程式碼全部放在 `desktop/win.rs`，在 Mac 上無法實際編譯和測試。
+- **Not in the taskbar or Alt+Tab**: Tauri's `skip_taskbar` hides only the taskbar button and Alt+Tab still shows it, so the `WS_EX_TOOLWINDOW` style is added too.
+- **Stay at the bottom**: `always_on_bottom`.
+- **Not hidden by Win+D**:
+  - Main approach: make the desktop window (Progman) the window's owner, a common approach for desktop gadgets.
+  - Fallback: after detecting a "show desktop" event, put the windows back on the desktop layer.
+- **High-DPI scaling**: positions are kept in physical pixels, sizes in logical pixels; moving between screens with different scaling needs testing.
+- **WebView2 memory**: when the calendar and notes aren't in use (not focused), WebView2 is put in low-memory mode (`MemoryUsageTargetLevel = Low`), and back to normal on focus. `--spike-normal-memory` turns this off for comparison.
+- **How the Win+D fallback works**: listen for "foreground window changed"; when the desktop (`WorkerW`/`Progman`) comes to the front, show the minimized or hidden calendar and notes again (except when the user chose "Hide all" from the menu).
+- **Hover popup**: also gets the tool-window style, so it's not in the taskbar or Alt+Tab.
+- **Dependencies**: WebView2 Runtime is usually already on Win10; if not, the installer downloads it.
+- All Windows-only code is in `desktop/win.rs`, and can't actually be compiled or tested on a Mac.
 
-### 4.4 位置記憶與螢幕變動
+### 4.4 Remembered positions and screen changes
 
-- 移動或調整大小後，延遲約 0.5 秒才存檔，拖曳過程中不會一直寫檔。
-- 啟動時，以及按「顯示全部」時，會檢查每個視窗：
-  - 上緣拖曳區如果跟任何一個螢幕的可用範圍重疊不到 40 px（例如外接螢幕拔掉了），
-  - 就移回主螢幕中央偏上（新便條出現的位置），並依序錯開，避免疊在一起。
+- After a move or resize, saving waits about 0.5 s, so the file isn't written over and over during a drag.
+- At launch, and on "Show all", every window is checked:
+  - if its top drag area overlaps the usable area of every screen by less than 40 px (for example, an external monitor was unplugged),
+  - it moves back to the main screen, a little above center (where new notes appear), staggered so windows don't stack.
 
 ---
 
-## 5. 介面設計
+## 5. Interface design
 
-### 5.1 日曆
+### 5.1 Calendar
 
 ```
 ┌──────────────────────────┐
@@ -303,448 +309,447 @@ deskpebble/
 │ 日  一  二  三  四  五  六 │
 │     1   2   3   4   5   6 │
 │  7  8   9  10  11  12  13 │
-│ (14)15  16• 17  18  19  20 │   ( ) = 今天   • = 有事件
+│ (14)15  16• 17  18  19  20 │   ( ) = today   • = has events
 │ 21 22  23  24• 25  26  27 │
-│ 28 29  30  31   1   2   3 │   前後月日期淡色顯示
+│ 28 29  30  31   1   2   3 │   dates from the previous and next month are lighter
 └──────────────────────────┘
 ```
-- 預設大小約 260 × 250。可以調整大小，字級會跟著視窗寬度縮放。
-- 週日那一欄文字偏紅；今天用實心強調色圓底。
-- 前後月的日期淡色顯示，點了也可以編輯該日事件。
-- **換日處理**：
-  - 計時器設在下一個午夜，但每次最多等 1 小時（每天最多 24 次極輕量的檢查）。這是為了避免電腦睡眠或視窗被蓋住時，瀏覽器延後執行計時器而錯過換日。
-  - 滑鼠移進日曆時也會順便檢查一次。
+- Default size about 260 × 250. Resizable; the font size scales with the window width.
+- The Sunday column's text is reddish; today has a solid circle in the accent color.
+- Dates from the previous and next month are lighter; clicking them also edits that day's events.
+- **Day change**:
+  - A timer is set for the next midnight, but waits at most 1 hour each time (at most 24 very light checks a day). This is because the browser delays timers while the computer sleeps or the window is covered, which could miss the day change.
+  - Moving the mouse into the calendar also checks once.
 
-### 5.2 事件編輯視窗
+### 5.2 Event editor
 
-- 點日期時出現在日曆旁邊。
-- 用一般有標題列的小視窗，開啟期間保持在最上層。
-- 內容：
-  - 上方列出當天所有事件（依時間排序），點一下就能編輯。
-  - 下方是表單：標題、時間（HH:mm，可留空）、備註。
-  - 按鈕：「儲存」「刪除」「關閉」。「刪除」要按兩次：第一次變成「確定刪除？」，3 秒內再按一次才刪除。
-- 快捷鍵：Enter 儲存（在備註欄裡按 Enter 是換行），Esc 關閉。
-- 關閉後視窗會被銷毀。
+- Appears next to the calendar when a date is clicked.
+- A normal small window with a title bar, kept on top while open.
+- Contents:
+  - At the top, all of that day's events (sorted by time); click one to edit it.
+  - Below, a form: title, time (HH:mm, may be empty), note.
+  - Buttons: "Save", "Delete", "Close". "Delete" needs two clicks: the first turns it into "Really delete?", and a second click within 3 seconds deletes.
+- Shortcuts: Enter saves (Enter in the note field starts a new line), Esc closes.
+- The window is destroyed when closed.
 
-### 5.3 Hover 浮窗
+### 5.3 Hover popup
 
-- 滑鼠在有事件的日期上停留約 0.3 秒後出現，移開就消失。
-- 內容：
-  - 日期標題，例如「12 月 14 日（日）」；
-  - 事件列表：時間加粗體標題，下方用小字顯示備註，最多約 6 行。
-- 預設出現在日期格的右下方；超出螢幕可用範圍時，自動翻到另一側。
-- 不搶焦點、滑鼠可以穿過它；跟日曆一樣出現在每個桌面空間（Space）。
-- macOS：程式在背景時，WebKit 只有在系統顯示傳統捲軸（有接滑鼠）時才追蹤滑鼠；只用觸控板時，日曆不在前景就收不到 hover。所以另外加一個永遠有效的滑鼠追蹤區域，重複的移動事件只傳一次。
-- 流程：更新內容 → 量測大小 → 調整視窗 → 顯示。
+- Appears after the mouse rests on a date with events for about 0.3 s; disappears when the mouse moves away.
+- Contents:
+  - a date heading, for example "12 月 14 日（日）" (Sun, 14 December);
+  - the list of events: the time plus a bold title, with the note in small text below, at most about 6 lines.
+- Appears below and to the right of the date cell by default; flips to the other side if it would go past the screen's usable area.
+- Doesn't take focus, and the mouse passes through it; like the calendar, it appears on every desktop Space.
+- macOS: while the app is in the background, WebKit tracks the mouse only when the system shows classic scroll bars (a mouse is connected); with only a trackpad, the calendar gets no hover when it isn't in front. So an always-active mouse-tracking area is added, and repeated move events are passed on only once.
+- Flow: update the content → measure the size → resize the window → show.
 
-### 5.4 便條
+### 5.4 Notes
 
-- 預設大小 240 × 240，最小 160 × 120。
-- 右鍵選單（用系統原生選單）：
-  - 粗體（⌘B／Ctrl+B）
-  - 設定連結…（⌘K／Ctrl+K）
-  - 移除連結（游標在連結上時才出現）
+- Default size 240 × 240, minimum 160 × 120.
+- Right-click menu (the native system menu):
+  - Bold (⌘B / Ctrl+B)
+  - Set link… (⌘K / Ctrl+K)
+  - Remove link (shown only when the cursor is on a link)
   - ───
-  - 紙張顏色 ▸ 黃、綠、粉紅、紫、藍、橘、灰、深灰
+  - Paper color ▸ yellow, green, pink, purple, blue, orange, gray, dark gray
   - ───
-  - 新增便條
-  - 刪除便條…
-- 連結：滑鼠移上去顯示手指游標，點一下就開瀏覽器。要修改連結文字時，用方向鍵移進去，或從右鍵選單操作。
-- 存檔時機：停止打字約 0.5 秒後、便條失去焦點時、程式結束前。
-- 深灰紙色搭配白字，其他紙色搭配深色字。
+  - New note
+  - Delete note…
+- Links: hovering shows a pointing-hand cursor; one click opens the browser. To edit a link's text, move into it with the arrow keys, or use the right-click menu.
+- When it saves: about 0.5 s after typing stops, when the note loses focus, and before the app quits.
+- Dark gray paper uses white text; the other papers use dark text.
 
-### 5.5 系統匣選單
+### 5.5 Tray menu
 
 ```
-新增便條
+New note
 ──────────
-✓ 鎖定位置
-隱藏全部 ／ 顯示全部
-日曆背景不透明度  ▸ 100%（不透明） 90% 80% 70% 60% 50%
-便條背景不透明度  ▸ 100%（不透明） 90% 80% 70% 60% 50%
+✓ Lock position
+Hide all / Show all
+Calendar background opacity  ▸ 100% (opaque) 90% 80% 70% 60% 50%
+Note background opacity      ▸ 100% (opaque) 90% 80% 70% 60% 50%
 ──────────
-✓ 開機時啟動
-結束 DeskPebble
+✓ Start at login
+Quit DeskPebble
 ```
 
-結束時的流程：
-1. 通知所有便條立刻存檔；
-2. 等待最多 0.3 秒；
-3. 結束程式。
+On quit:
+1. all notes are told to save at once;
+2. wait at most 0.3 s;
+3. quit.
 
-### 5.6 視覺風格
+### 5.6 Visual style
 
-- **日曆**：深色半透明底（約 `rgba(25,25,25,α)`）、白字、小圓角、細陰影。透明度只套用在背景，文字保持清楚。
-- **字型**：
-  - Mac：系統字型（蘋方）
-  - Windows：Microsoft JhengHei UI／Segoe UI
-- **便條**：紙色為淡色系，透明度同樣只套用在背景。
-- 第 2 階段會先做出畫面讓你看，再微調配色。
+- **Calendar**: dark semi-transparent background (about `rgba(25,25,25,α)`), white text, small rounded corners, a thin shadow. Opacity applies only to the background; the text stays clear.
+- **Fonts**:
+  - Mac: the system font (PingFang)
+  - Windows: Microsoft JhengHei UI / Segoe UI
+- **Notes**: light paper colors; opacity likewise applies only to the background.
+- In phase 2 I'll first show you the screens, then fine-tune the colors.
 
 ---
 
-## 6. 資源控制
+## 6. Resource control
 
-**原則**
-1. **事件驅動，不輪詢。** 唯一的計時器是換日檢查（最多每小時一次）。
-2. 閒置時沒有任何動畫或 CSS transition 在跑。
-3. 前端不用框架，每個視窗只載入自己需要的 JS／CSS。
-4. 常駐的只有日曆和便條；編輯視窗用完就銷毀；浮窗只建立一次並重複使用。
-5. 不載入任何外部網路資源。CSP 設成只允許本地資源（`default-src 'self'`）。
-6. Rust 的 release 編譯開啟縮小體積的最佳化：`opt-level="s"`、`lto=true`、`codegen-units=1`、`strip=true`、`panic="abort"`。
+**Principles**
+1. **Event-driven, no polling.** The only timer is the day-change check (at most once an hour).
+2. Nothing animates and no CSS transition runs while idle.
+3. No frontend framework; each window loads only the JS/CSS it needs.
+4. Only the calendar and the notes stay open; the editor is destroyed after use; the popup is made once and reused.
+5. No external network resources. The CSP allows only local resources (`default-src 'self'`).
+6. Rust release builds are optimized for size: `opt-level="s"`, `lto=true`, `codegen-units=1`, `strip=true`, `panic="abort"`.
 
-**目標**（Mac，日曆 ＋ 5 張便條，閒置 1 分鐘後量測）
+**Targets** (Mac, calendar + 5 notes, measured after 1 minute idle)
 
-| 項目 | 目標 |
+| Item | Target |
 |---|---|
-| 記憶體（所有相關程序加總，含 WebKit） | ≤ 110 MB |
-| CPU（1 分鐘平均） | ≈ 0%（≤ 0.1%） |
-| 啟動到全部視窗出現 | ≤ 2 秒 |
-| 連續常駐 24 小時 | 記憶體沒有持續成長 |
+| Memory (all related processes together, WebKit included) | ≤ 110 MB |
+| CPU (1-minute average) | ≈ 0% (≤ 0.1%) |
+| Launch until all windows show | ≤ 2 s |
+| Running for 24 hours | memory doesn't keep growing |
 
-**Windows**：先記錄實測數字。如果超過 250 MB，再評估對策，例如 WebView2 低記憶體模式。
+**Windows**: record the measured numbers first. If they are above 250 MB, look at countermeasures such as WebView2 low-memory mode.
 
-**量測方式**：用 `scripts/measure-mem.sh` 加總主程式與所有 WebKit 程序，數字等同「活動監視器」的記憶體欄（phys_footprint）。
-
----
-
-## 7. 開發階段
-
-每個階段完成後，我會回報結果；你確認後再進行下一階段。
-
-### 第 0 階段：專案骨架與桌面層技術驗證
-- 建立 Tauri 2 ＋ Vite ＋ TypeScript 專案骨架，加上 release 最佳化設定和 capabilities 權限設定。
-- 做兩個測試視窗（日曆樣、便條樣），套用 macOS 桌面層設定，並加上拖曳和調整大小。
-- 撰寫 `scripts/measure-mem.sh`。
-- **驗證清單**：
-  - 視窗層級正確（在桌面圖示之上、一般視窗之下）；
-  - 每個桌面空間都顯示；
-  - Mission Control、點牆紙顯示桌面、台前調度下的表現；
-  - Dock、Cmd+Tab 不出現；
-  - 能輸入中文（含注音輸入法）；
-  - Cmd+C／V／X／Z／A／B 都能用；
-  - 透明背景、拖曳、調整大小正常；
-  - 記憶體與 CPU 符合目標。
-- **完成標準**：清單全部通過，或已記錄可行的替代作法。
-
-### 第 1 階段：資料層、系統匣、視窗管理
-- `model.rs`、`store.rs`（原子寫入、備份、讀檔失敗復原、版本升級）、`commands.rs`。
-- 系統匣選單、防止重複開啟、Accessory 模式。
-- `window_manager.rs`：建立與還原視窗、存位置、移出畫面外的修正、鎖定／解鎖（含 🔒 按鈕）。
-- **完成標準**：
-  - Rust 單元測試通過；
-  - 重開程式後，視窗位置和鎖定狀態都正確；
-  - 手動把檔案改壞後，能從 `.bak` 復原。
-- **提前做的第 3 階段項目**（便條要能存檔才算完成第 1 階段）：`markdown.ts` 與單元測試、存檔時機、貼上純文字、右鍵選單的「新增便條」「刪除便條…」與刪除確認。
-
-### 第 2 階段：日曆
-- 月曆格（`dates.ts`，附單元測試：週日起始、固定 6 列、閏年、跨年）。
-- 今天標亮、切換月份、事件小記號、換日處理。
-- 事件編輯視窗（新增、修改、刪除）、hover 浮窗、日曆透明度。
-- **完成標準**：
-  - 事件存檔後立刻出現小記號；
-  - 浮窗約 0.3 秒出現，而且不超出螢幕；
-  - 改系統時間跨過午夜後，「今天」標亮正確移動。
-
-### 第 3 階段：便條
-- 已在第 1 階段完成：`markdown.ts`（附單元測試）、`contenteditable` 編輯、粗體、自動連結的顯示、貼上純文字、刪除確認、存檔時機。
-- 本階段：Cmd／Ctrl+K 設定連結、點擊用瀏覽器開啟、右鍵選單補上粗體／連結／紙色項目、8 種紙色、便條透明度。
-- **完成標準**：
-  - 粗體和連結存檔、重開後完全一致；
-  - 從網頁貼上不會帶進其他格式；
-  - 連結用預設瀏覽器開啟。
-
-### 第 4 階段：常駐打磨與 Mac 驗收
-- 開機啟動、隱藏／顯示全部、結束前存檔。
-- 打包 `.app` 並安裝到「應用程式」資料夾。
-- 跑完附錄 A 的 Mac 手動測試清單，並做 24 小時常駐觀察。
-- **完成標準**：清單全部通過、資源目標達成。**到這裡 Mac 版就可以日常使用。**
-
-### 第 5 階段：Windows 版
-- 實作 `desktop/win.rs`：工具視窗樣式、Win+D 對策、高解析度縮放處理、必要時開 WebView2 低記憶體模式。
-- 撰寫 `scripts/measure-mem.ps1`。
-- 在你的 Win10 工作機上直接編譯（不從 Mac 交叉編譯），並照附錄 B 實測。
-- 依你回報的問題修正，重複到清單通過為止。
-- **完成標準**：附錄 B 全部通過，並記錄 Windows 的記憶體數字。
-
-### 之後（第二版候選）
-重複事件（每年、每月、每週）、到時間通知、.ics 匯入匯出。
+**How to measure**: `scripts/measure-mem.sh` sums the main program and all WebKit processes; the number matches the Memory column of Activity Monitor (phys_footprint).
 
 ---
 
-## 8. 測試方式
+## 7. Phases
 
-- **自動測試**
-  - Rust：`cargo test`，涵蓋 store（原子寫入、`.bak` 復原、版本升級）和 model 驗證。
-  - 前端：Node 內建的測試工具（`npm test`，不需另外安裝套件），涵蓋 `markdown.ts`（來回轉換）和 `dates.ts`（月曆格計算、週數）。
-- **手動測試**：桌面層行為只能人工驗證，所以用附錄的清單逐項勾選。
-- **資源量測**：每個階段結束都跑一次量測腳本，並記錄數字。
+After each phase I report the results; the next phase starts after you confirm.
+
+### Phase 0: project skeleton and desktop-layer proof of concept
+- Set up the Tauri 2 + Vite + TypeScript skeleton, with release optimization and capabilities (permission) settings.
+- Make two test windows (one like the calendar, one like a note), apply the macOS desktop-layer settings, and add dragging and resizing.
+- Write `scripts/measure-mem.sh`.
+- **Checklist**:
+  - correct window level (above the desktop icons, below normal windows);
+  - shown on every desktop Space;
+  - behavior under Mission Control, clicking the wallpaper to reveal the desktop, and Stage Manager;
+  - not in the Dock or Cmd+Tab;
+  - Chinese input works (including the Zhuyin input method);
+  - Cmd+C/V/X/Z/A/B all work;
+  - transparent background, dragging and resizing work;
+  - memory and CPU meet the targets.
+- **Done when**: everything on the list passes, or a workable alternative is recorded.
+
+### Phase 1: data layer, tray, window management
+- `model.rs`, `store.rs` (atomic writes, backups, recovery from unreadable files, version upgrades), `commands.rs`.
+- Tray menu, single instance, Accessory mode.
+- `window_manager.rs`: create and restore windows, save positions, fix windows that are off screen, lock/unlock (including the 🔒 button).
+- **Done when**:
+  - the Rust unit tests pass;
+  - after restarting, window positions and the lock state are correct;
+  - after breaking a file by hand, it recovers from `.bak`.
+- **Phase 3 items done early** (phase 1 counts as done only once notes can save): `markdown.ts` with unit tests, save timing, plain-text paste, and the right-click menu's "New note" and "Delete note…" with delete confirmation.
+
+### Phase 2: calendar
+- Month grid (`dates.ts`, with unit tests: Sunday start, always 6 rows, leap years, year boundaries).
+- Today highlight, month switching, event marks, day change.
+- Event editor (add, change, delete), hover popup, calendar opacity.
+- **Done when**:
+  - a mark appears right after an event is saved;
+  - the popup appears after about 0.3 s and stays on screen;
+  - after changing the system time past midnight, the "today" highlight moves correctly.
+
+### Phase 3: notes
+- Already done in phase 1: `markdown.ts` (with unit tests), `contenteditable` editing, bold, showing auto-links, plain-text paste, delete confirmation, save timing.
+- This phase: Cmd/Ctrl+K to set links, clicking opens the browser, bold/link/paper-color items in the right-click menu, 8 paper colors, note opacity.
+- **Done when**:
+  - bold and links are exactly the same after saving and reopening;
+  - pasting from a web page brings in no other formatting;
+  - links open in the default browser.
+
+### Phase 4: polish for all-day use, and Mac acceptance
+- Start at login, hide/show all, save before quitting.
+- Package the `.app` and install it in the Applications folder.
+- Go through the Mac manual checklist in appendix A, and observe 24 hours of running.
+- **Done when**: the whole list passes and the resource targets are met. **At this point the Mac version is ready for daily use.**
+
+### Phase 5: Windows version
+- Implement `desktop/win.rs`: tool-window style, Win+D handling, high-DPI scaling, and WebView2 low-memory mode if needed.
+- Write `scripts/measure-mem.ps1`.
+- Build directly on your Win10 work PC (no cross-compiling from the Mac), and test per appendix B.
+- Fix the problems you report, repeating until the list passes.
+- **Done when**: all of appendix B passes, and the Windows memory numbers are recorded.
+
+### Later (v2 candidates)
+Recurring events (yearly, monthly, weekly), reminders at a set time, .ics import and export.
 
 ---
 
-## 9. 風險與對策
+## 8. Testing
 
-| 風險 | 影響 | 對策 |
+- **Automated tests**
+  - Rust: `cargo test`, covering store (atomic writes, `.bak` recovery, version upgrades) and model validation.
+  - Frontend: Node's built-in test runner (`npm test`, no extra packages), covering `markdown.ts` (round trips) and `dates.ts` (month grid, week numbers).
+- **Manual tests**: desktop-layer behavior can only be checked by hand, so the checklists in the appendices are ticked off item by item.
+- **Resource measurements**: the measuring script runs at the end of every phase, and the numbers are recorded.
+
+---
+
+## 9. Risks and countermeasures
+
+| Risk | Impact | Countermeasure |
 |---|---|---|
-| Tauri 在顯示或聚焦時改掉我們設定的 macOS 視窗層級 | 視窗跑到一般視窗之上 | 第 0 階段驗證；必要時在相關事件後重新套用層級 |
-| 無邊框視窗拿不到鍵盤焦點，或沒有選單列時快捷鍵失效 | 便條不能打字或不能複製貼上 | 第 0 階段驗證；必要時保留隱藏的「編輯」選單，或自行處理快捷鍵 |
-| 視窗被蓋住時瀏覽器延後執行計時器 | 換日沒有即時更新 | 計時器每次最多等 1 小時，滑鼠移入時也會檢查 |
-| WebKit 和 Chromium 的 `contenteditable` 行為不同 | 兩個平台的便條格式不一致 | 一律正規化成中間結構再存檔；Win10 實測 |
-| Windows 的 Win+D 處理無法在 Mac 上測 | Windows 版延後才發現問題 | 程式碼隔離在單一檔案，有主要作法和備案；Win10 實測 |
-| 擁有者設成桌面視窗（跨程式）的副作用：兩個程式的輸入佇列會連在一起；檔案總管重新啟動時，桌面視窗換成新的，我們的視窗會失去擁有者，也可能被連帶關掉 | 檔案總管卡住時 DeskPebble 跟著卡；Win+D 又會藏起視窗；日曆和便條消失 | 桌面變成前景時，重新把擁有者設成新的桌面視窗；被意外關掉的視窗約 2 秒後自動重建；`--spike-no-desktop-owner` 可以只用備案，Win10 實測比較兩種做法 |
-| Windows 上 WebView2 記憶體偏高 | 不符合低資源目標 | 低記憶體模式；必要時減少常駐視窗 |
+| Tauri changes our macOS window level when showing or focusing | Windows end up above normal windows | Check in phase 0; if needed, reapply the level after the relevant events |
+| Borderless windows can't get keyboard focus, or shortcuts fail without a menu bar | Can't type in notes, or can't copy and paste | Check in phase 0; if needed, keep a hidden "Edit" menu or handle shortcuts ourselves |
+| The browser delays timers while the window is covered | The day change doesn't show right away | The timer waits at most 1 hour each time; moving the mouse in also checks |
+| WebKit and Chromium `contenteditable` behave differently | The note format differs between platforms | Always normalize into the intermediate structure before saving; test on Win10 |
+| Win+D handling on Windows can't be tested on a Mac | Problems in the Windows version surface late | The code is isolated in one file, with a main approach and a fallback; test on Win10 |
+| Side effects of making the desktop window (in another process) the owner: the two programs' input queues get attached; when Explorer restarts, the desktop window is replaced, so our windows lose their owner and may be closed along with it | DeskPebble freezes when Explorer freezes; Win+D hides the windows again; the calendar and notes disappear | When the desktop comes to the front, set the new desktop window as owner again; windows closed by accident are rebuilt after about 2 s; `--spike-no-desktop-owner` uses only the fallback; compare both approaches on Win10 |
+| WebView2 memory is high on Windows | Misses the low-resource target | Low-memory mode; if needed, fewer windows kept open |
 
 ---
 
-## 10. 需要你配合的事項
+## 10. What I need from you
 
-1. **第 0 階段開始前**：同意我在專案裡安裝前端套件（npm）和 Tauri CLI。（已同意，2026-12-14）
-2. **Win10 工作機的編譯環境**（第 5 階段）：需要安裝 Node.js、Rust（rustup）、Visual Studio Build Tools（C++ 桌面開發）。WebView2 Runtime 在 Win10 上通常已經有。安裝與編譯步驟見 `docs/windows-build.md`。
-3. **Win10 實測**：照附錄 B 逐項測試、執行量測腳本，然後回報結果（截圖或文字都可以）。
+1. **Before phase 0**: agree to my installing frontend packages (npm) and the Tauri CLI in the project. (Agreed, 2026-12-14)
+2. **Build environment on the Win10 work PC** (phase 5): needs Node.js, Rust (rustup) and Visual Studio Build Tools (Desktop development with C++). WebView2 Runtime is usually already on Win10. Install and build steps are in `docs/windows-build.md`.
+3. **Testing on Win10**: test each item in appendix B, run the measuring script, then report the results (screenshots or text are both fine).
 
 ---
 
-## 附錄 A：Mac 手動測試清單
+## Appendix A: Mac manual checklist
 
-**桌面層與系統整合**
-- [ ] 視窗位在桌面圖示之上、一般視窗之下
-- [ ] 切換桌面空間時，每個空間都看得到
-- [ ] Mission Control、點牆紙顯示桌面時，視窗不會被推開
-- [ ] 開啟台前調度時，表現有記錄且可以接受
-- [ ] Dock、Cmd+Tab 都不出現；選單列圖示正常
+**Desktop layer and system integration**
+- [ ] Windows sit above the desktop icons and below normal windows
+- [ ] When switching desktop Spaces, they're visible on every Space
+- [ ] Mission Control and clicking the wallpaper to reveal the desktop don't push the windows away
+- [ ] With Stage Manager on, the behavior is recorded and acceptable
+- [ ] Not in the Dock or Cmd+Tab; the menu bar icon works
 
-**編輯與格式**
-- [ ] 便條可以輸入中文（注音），Cmd+C／V／X／Z／A／B／K 都能用
-- [ ] 粗體、連結存檔後重開不變；點連結會開瀏覽器；從網頁貼上變成純文字
+**Editing and format**
+- [ ] Notes accept Chinese input (Zhuyin); Cmd+C/V/X/Z/A/B/K all work
+- [ ] Bold and links are unchanged after saving and reopening; clicking a link opens the browser; pasting from a web page gives plain text
 
-**位置與鎖定**
-- [ ] 解鎖時可以拖曳、調整大小；鎖定後不行，但仍可點日期、編輯便條
-- [ ] 新增便條時自動切回解鎖模式；按 🔒 可以鎖定全部
-- [ ] 外接螢幕拔掉後重開程式，視窗回到主螢幕
+**Position and lock**
+- [ ] When unlocked, windows can be dragged and resized; when locked they can't, but dates can still be clicked and notes edited
+- [ ] Adding a note switches back to unlocked; 🔒 locks everything
+- [ ] After unplugging an external monitor and restarting the app, the windows return to the main screen
 
-**日曆**
-- [ ] 事件的新增、修改、刪除；小記號；浮窗約 0.3 秒出現、不超出螢幕
-- [ ] 跨過午夜後，「今天」標亮正確（含睡眠喚醒之後）
+**Calendar**
+- [ ] Adding, changing and deleting events; marks; the popup appears after about 0.3 s and stays on screen
+- [ ] After midnight, the "today" highlight is correct (including after sleep and wake)
 
-**常駐與資源**
-- [ ] 開機啟動；結束程式前的輸入不會遺失
-- [ ] 記憶體 ≤ 110 MB、CPU ≈ 0%、24 小時沒有持續成長
+**All-day use and resources**
+- [ ] Start at login; input typed just before quitting isn't lost
+- [ ] Memory ≤ 110 MB, CPU ≈ 0%, no steady growth over 24 hours
 
-## 附錄 B：Windows 10 手動測試清單
+## Appendix B: Windows 10 manual checklist
 
-**桌面層與系統整合**
-- [ ] 視窗位在桌面圖示之上、一般視窗之下
-- [ ] 按 Win+D 和工作列最右側的「顯示桌面」後，視窗還在
-- [ ] 重新啟動「Windows 檔案總管」後，日曆和便條還在（或約 2 秒內自己回來），接著按 Win+D 也不會被藏起來
-- [ ] 工作列、Alt+Tab 都不出現；通知區圖示和選單正常
+**Desktop layer and system integration**
+- [ ] Windows sit above the desktop icons and below normal windows
+- [ ] After Win+D and the "Show desktop" button at the far right of the taskbar, the windows are still there
+- [ ] After restarting "Windows Explorer", the calendar and notes are still there (or come back by themselves within about 2 s), and Win+D afterwards doesn't hide them
+- [ ] Not in the taskbar or Alt+Tab; the notification area icon and menu work
 
-**編輯與格式**
-- [ ] 便條可以輸入中文（注音／新注音），Ctrl+C／V／X／Z／A／B／K 都能用
-- [ ] 粗體、連結和 Mac 版存出來的格式一致；點連結會開預設瀏覽器
+**Editing and format**
+- [ ] Notes accept Chinese input (Zhuyin / New Zhuyin); Ctrl+C/V/X/Z/A/B/K all work
+- [ ] Bold and links save in the same format as the Mac version; clicking a link opens the default browser
 
-**位置與鎖定**
-- [ ] 拖曳、調整大小、鎖定都正常；縮放比例 100%／125%／150% 時，位置和大小正確
-- [ ] 多螢幕（如果有）：視窗移到另一個螢幕、重開後，位置正確
+**Position and lock**
+- [ ] Dragging, resizing and locking all work; at 100% / 125% / 150% display scaling, positions and sizes are correct
+- [ ] Multiple monitors (if any): after moving a window to another screen and restarting, its position is correct
 
-**日曆**
-- [ ] 事件的新增、修改、刪除；浮窗正常
+**Calendar**
+- [ ] Adding, changing and deleting events; the popup works
 
-**常駐與資源**
-- [ ] 開機啟動；結束程式前的輸入不會遺失
-- [ ] 記錄 `measure-mem.ps1` 的記憶體數字和工作管理員的 CPU
+**All-day use and resources**
+- [ ] Start at login; input typed just before quitting isn't lost
+- [ ] Record the `measure-mem.ps1` memory numbers and Task Manager's CPU
 
-## 附錄 C：第 0 階段結果紀錄
+## Appendix C: phase 0 results
 
-測試環境：Mac mini（Intel i5-8500B、16 GB）、macOS 15.8、Tauri 2.13.1、release 版。
+Test setup: Mac mini (Intel i5-8500B, 16 GB), macOS 15.8, Tauri 2.13.1, release build.
 
-### 自動驗證（2026-12-14，全部通過）
+### Automated checks (2026-12-14, all passed)
 
-| 項目 | 結果 |
+| Item | Result |
 |---|---|
-| 視窗層級 | 兩個視窗都在 `-2147483602`，也就是桌面圖示層（`-2147483603`）的上一層，低於一般視窗（`0`） |
-| Dock／Cmd+Tab | ActivationPolicy 為 accessory，不出現 |
-| 選單列圖示 | 有，選單裡有「結束 DeskPebble」 |
-| 啟動時間 | 日曆 ＋ 5 張便條，1.05 秒內全部出現（目標 ≤ 2 秒） |
-| `.app` 大小 | 3.35 MB |
-| 編譯時間 | 第一次 debug 約 2.5 分鐘、release 約 3.5 分鐘；之後 release 增量約 1.5 分鐘 |
+| Window level | Both windows at `-2147483602`, one above the desktop icon level (`-2147483603`), below normal windows (`0`) |
+| Dock / Cmd+Tab | ActivationPolicy is accessory; not shown |
+| Menu bar icon | Present; its menu has "Quit DeskPebble" |
+| Launch time | Calendar + 5 notes all shown within 1.05 s (target ≤ 2 s) |
+| `.app` size | 3.35 MB |
+| Build time | First debug build about 2.5 min, release about 3.5 min; later incremental release builds about 1.5 min |
 
-### 資源量測（`scripts/measure-mem.sh`）
+### Resource measurements (`scripts/measure-mem.sh`)
 
-| 情境 | 記憶體 | CPU |
+| Scenario | Memory | CPU |
 |---|---|---|
-| 日曆 ＋ 1 張便條，閒置 30 秒 | 約 55–60 MB | 0.04% |
-| 日曆 ＋ 5 張便條，閒置 60 秒 | **84.4 MB**（目標 ≤ 110 MB） | **0.08%**（目標 ≤ 0.1%） |
+| Calendar + 1 note, idle 30 s | about 55–60 MB | 0.04% |
+| Calendar + 5 notes, idle 60 s | **84.4 MB** (target ≤ 110 MB) | **0.08%** (target ≤ 0.1%) |
 
-觀察：
-- 每多一張便條約增加 8 MB，也就是多一個 WebContent 程序。
-- 第一次啟動時，系統可能多開兩個 `MTLCompilerService`（Metal 著色器編譯，約 18 MB），之後啟動就不會再出現。
-- 滑鼠或鍵盤有在使用時，CPU 會短暫上升，停止操作後就回到約 0%。
+Observations:
+- Each extra note adds about 8 MB, that is, one more WebContent process.
+- On the first launch the system may start two extra `MTLCompilerService` processes (Metal shader compilation, about 18 MB); they don't appear on later launches.
+- CPU rises briefly while the mouse or keyboard is in use, and returns to about 0% when you stop.
 
-### 手動驗證（已完成）
+### Manual checks (done)
 
-你在 2026-12-14 實際操作確認：附錄 A 中桌面層、編輯、拖曳的部分都正常。
+You confirmed by hand on 2026-12-14: the desktop-layer, editing and dragging parts of appendix A all work.
 
-### 手動驗證回報與追蹤
+### Reports from manual checks and follow-up
 
-| 回報 | 狀態 |
+| Report | Status |
 |---|---|
-| 粗體無效、有畫筆但沒有橡皮擦 | 當時是在 Claude 的瀏覽器窗格測試。窗格只把網頁當原始檔顯示，程式碼不會執行，畫筆也是窗格自己的工具。在 DeskPebble 裡選取文字後按 ⌘B 正常。快捷鍵已改成判斷實體按鍵（`e.code`）。 |
-| 連結無法點擊、無法新增 | 屬於第 3 階段的功能，第 0 階段刻意先擋掉點擊。 |
-| 用滑鼠選取文字時卡頓、難以控制範圍 | **已修正，你已用實機確認（2026-12-14）。** WebKit 在可編輯區域裡，會先把每一個滑鼠事件交給輸入法（`NSTextInputContext handleEvent:completionHandler:`），等輸入法回覆後才送進網頁。你的 1000 Hz 滑鼠每秒送出約 1000 個事件，你用的第三方輸入法回覆得比這慢，事件就越排越長，延遲到好幾秒。日曆不可編輯，所以不受影響。修正（`desktop/macos.rs` 的 `route_mouse_past_input_method`）：沒有在組字時，滑鼠事件直接送進網頁；正在組字時照舊交給輸入法，點擊仍能確定組字。`--spike-ime-mouse` 可關掉修正做對照。 |
+| Bold doesn't work; there is a pen but no eraser | That test was done in Claude's browser pane. The pane shows the page as a raw file, so the code doesn't run, and the pen is the pane's own tool. In DeskPebble, selecting text and pressing ⌘B works. The shortcut now checks the physical key (`e.code`). |
+| Links can't be clicked or added | That's a phase 3 feature; clicks were deliberately blocked in phase 0. |
+| Selecting text with the mouse stutters and the range is hard to control | **Fixed, and you confirmed it in the real app (2026-12-14).** In an editable area, WebKit first hands every mouse event to the input method (`NSTextInputContext handleEvent:completionHandler:`), and sends it to the page only after the input method replies. Your 1000 Hz mouse sends about 1000 events a second, and the third-party input method you use replies more slowly than that, so the queue keeps growing and the delay reaches several seconds. The calendar isn't editable, so it isn't affected. Fix (`route_mouse_past_input_method` in `desktop/macos.rs`): when no text is being composed, mouse events go straight to the page; while composing, they still go to the input method, so a click can still commit the composition. `--spike-ime-mouse` turns the fix off for comparison. |
 
-診斷用的啟動參數：
-- `--spike-debug`：每個視窗左下角顯示可見狀態、每秒畫面數、滑鼠事件數、最長畫面間隔、事件延遲。
-- `--spike-normal-level`：不設定桌面層，視窗放在一般層級，用來對照。
-- `--spike-ime-mouse`：關掉滑鼠事件不經過輸入法的修正，用來對照。
-- `--data-dir=路徑`：改用另一個資料夾（第 1 階段新增，測試時不動到真正的資料）。
-- 第 0 階段的 `--spike-notes=N`、`--spike-note-at=X,Y` 已移除：便條改由資料檔還原，要量測多張便條時從選單列新增即可。
+Diagnostic launch flags:
+- `--spike-debug`: shows, in the bottom-left corner of each window, the visibility state, frames per second, mouse events, the longest frame gap and the event delay.
+- `--spike-normal-level`: no desktop layer; windows at the normal level, for comparison.
+- `--spike-ime-mouse`: turns off the fix that keeps mouse events away from the input method, for comparison.
+- `--data-dir=<path>`: use another folder (added in phase 1, so tests don't touch the real data).
+- Phase 0's `--spike-notes=N` and `--spike-note-at=X,Y` were removed: notes are now restored from the data file; to measure several notes, add them from the menu bar.
 
-## 附錄 D：第 1 階段結果紀錄
+## Appendix D: phase 1 results
 
-### 自動驗證（2026-12-14）
-- Rust 單元測試 19 項全部通過（`cargo test`）：
-  - store：原子寫入不留 `.tmp`、每次啟動第一次寫檔前備份 `.bak`、壞檔改名保留並從 `.bak` 復原、`.bak` 也壞時用預設值、新版本格式的檔案不覆蓋、版本升級、計畫書範例的三個檔案都讀得進來、部分欄位缺漏時補預設值。
-  - model：日期（含閏年）、時間、事件欄位檢查、id、時間戳記、便條 JSON 格式。
-  - 視窗位置：畫面內的視窗不動、畫面外的視窗移回主螢幕並錯開、新便條錯開、Retina 縮放比例。
-- 前端單元測試 26 項全部通過（`npm test`）：Markdown 來回轉換（粗體、連結、自動連結、跳脫字元、空行、中文緊接網址、括號網址、危險連結過濾）、WebKit 產生的 HTML 結構、週數與月曆格。
-- 用測試資料夾（`--data-dir`）在實機驗證：
-  - 第一次啟動只有日曆、不寫任何檔案；
-  - 便條依資料檔還原到原位置；放在畫面外（x=5000）的便條移回主螢幕中央，新位置存檔，存檔前先備份成 `.bak`；
-  - 把 `notes.json` 改壞後重開：壞檔保留成 `notes.json.broken-<時間>`，內容從 `.bak` 復原。
+### Automated checks (2026-12-14)
+- All 19 Rust unit tests pass (`cargo test`):
+  - store: atomic writes leave no `.tmp`; a `.bak` backup before the first write after each launch; broken files are renamed, kept, and recovered from `.bak`; defaults are used when the `.bak` is broken too; files in a newer format aren't overwritten; version upgrades; the plan's three example files all load; missing fields get defaults.
+  - model: dates (leap years included), times, event field checks, ids, timestamps, the note JSON format.
+  - window positions: on-screen windows don't move; off-screen windows move back to the main screen, staggered; new notes are staggered; Retina scaling.
+- All 26 frontend unit tests pass (`npm test`): Markdown round trips (bold, links, auto-links, escapes, empty lines, Chinese text right next to a URL, URLs with parentheses, filtering dangerous links), the HTML structure WebKit produces, week numbers and the month grid.
+- Checked in the real app with a test folder (`--data-dir`):
+  - the first launch shows only the calendar and writes no files;
+  - notes are restored to their positions from the data file; a note placed off screen (x=5000) moves back to the middle of the main screen, the new position is saved, and a `.bak` backup is made before saving;
+  - after breaking `notes.json` and restarting: the broken file is kept as `notes.json.broken-<time>`, and the content is recovered from `.bak`.
 
-### 實機驗證（2026-12-14）
-- 螢幕截圖一度失效，恢復後補做：
-  - 在便條輸入文字，2 秒內存進 `notes.json`；重開後文字還在，網址自動變成連結；
-  - 按「🔒 固定位置」後 `settings.json` 記為鎖定，所有視窗的虛線外框和把手一起消失；重開後仍是鎖定；
-  - 你的實測資料顯示：拖曳和調整大小後的位置、大小有存下來；鎖定時新增便條會自動解鎖；右鍵刪除空白便條正常。
-- 發現並修正：刪掉一張便條後再新增，新便條會跟既有的便條疊在同一個位置。現在改成放到第一個空著的錯開位置。
-- 新增錯誤紀錄：網頁發生錯誤時寫進 `~/Library/Logs/com.deskpebble.desktop/deskpebble.log`（超過 256 KB 就重新開始）。release 版沒有開發者工具，之後在 Windows 上排查問題也用得到。
+### Real-app checks (2026-12-14)
+- Screenshots stopped working for a while; these were done after they came back:
+  - text typed in a note is saved to `notes.json` within 2 s; after restarting, the text is still there and URLs have become links;
+  - after clicking "🔒 固定位置" (Lock position), `settings.json` records the lock, and every window's dashed border and handles disappear together; after restarting it is still locked;
+  - your own data showed: positions and sizes after dragging and resizing were saved; adding a note while locked unlocks automatically; deleting an empty note from the right-click menu works.
+- Found and fixed: after deleting a note and adding a new one, the new note landed on top of an existing note. It now goes to the first free staggered position.
+- Added an error log: page errors are written to `~/Library/Logs/com.deskpebble.desktop/deskpebble.log` (it starts over past 256 KB). Release builds have no developer tools, so this will also help find problems on Windows.
 
-### 待你確認
-- 選單列圖示的三個項目（新增便條、鎖定位置、結束）；
-- 右鍵刪除「有內容」的便條時會先詢問；
-- 結束後重開，所有便條的位置、大小、內容都不變。
+### For you to confirm
+- The three menu bar items (New note, Lock position, Quit);
+- deleting a note that has content, from the right-click menu, asks first;
+- after quitting and reopening, every note's position, size and content are unchanged.
 
-## 附錄 E：第 2 階段結果紀錄
+## Appendix E: phase 2 results
 
-### 實作內容
-- 日曆：有事件的日期下方顯示黃色小點（今天的格子用白點）；事件存檔或刪除後立刻更新。
-- 點任何日期（含前後月）開啟事件編輯視窗，出現在日曆右邊；右邊放不下就放左邊。已開啟時再點別的日期，直接切換到那一天。
-- 事件編輯視窗：上方列出當天事件，點一下載入下方表單修改；標題必填、時間可留空（整天）、備註可多行。Enter 儲存（備註欄除外）、Esc 關閉；輸入法選字時按 Enter 不會誤存。
-- Hover 浮窗：停留 0.3 秒出現；最多列 6 項，其餘顯示「還有 N 項…」；備註最多 6 行。浮窗先排版量好大小，再由 Rust 依螢幕可用範圍決定位置（預設在日期格右下，超出就往左或往上翻）。
-- 換日：計時器設在下一個午夜（最多等 1 小時），滑鼠移進日曆時也會檢查。換日時如果正在看「今天」那個月，跟著切到新的月份。
-- 點標題「2026 年 12 月」回到本月。
-- 系統匣新增「日曆背景不透明度」子選單（100%～50%），立刻套用並存檔。
+### What was built
+- Calendar: dates with events show a small yellow dot below (a white dot on today's cell); it updates right after an event is saved or deleted.
+- Clicking any date (including the previous and next month) opens the event editor to the right of the calendar, or on the left if there's no room on the right. If it's already open, clicking another date switches straight to that day.
+- Event editor: that day's events are listed at the top; click one to load it into the form below and change it. The title is required, the time may be empty (all day), the note may have several lines. Enter saves (except in the note field), Esc closes; pressing Enter while choosing characters in the input method doesn't save by mistake.
+- Hover popup: appears after 0.3 s; lists at most 6 items, with the rest shown as "還有 N 項…" (N more…); notes at most 6 lines. The popup lays itself out and measures its size first; then Rust picks the position from the screen's usable area (below and to the right of the date cell by default, flipping left or up if it would overflow).
+- Day change: a timer for the next midnight (waiting at most 1 hour), plus a check when the mouse enters the calendar. On a day change, if you're looking at the month of "today", it moves to the new month.
+- Clicking the title "2026 年 12 月" (December 2026) goes back to this month.
+- The tray menu gained a "Calendar background opacity" submenu (100%–50%), applied and saved at once.
 
-### 自動驗證（2026-12-14）
-- Rust 單元測試 24 項全部通過：新增浮窗位置（右下、靠右邊緣往左翻、靠下緣往上翻、太高時貼齊上緣）、編輯視窗位置（右邊、放不下時左邊）、視窗標題。
-- 前端單元測試 27 項全部通過：新增日期標題格式、換日計時（23:59:30 → 31 秒、其他時間最多 1 小時）。
+### Automated checks (2026-12-14)
+- All 24 Rust unit tests pass: new tests for the popup position (below-right, flipping left at the right edge, flipping up at the bottom edge, pinned to the top when too tall), the editor position (right, or left when there's no room) and window titles.
+- All 27 frontend unit tests pass: new tests for the date heading format and the day-change timer (23:59:30 → 31 s, at most 1 hour at other times).
 
-### 實機驗證（2026-12-14，測試資料夾）
-- 有事件的日期顯示小點：24 日黃點、今天（14 日）紅底上的白點；
-- 點日期開啟編輯視窗，位置在日曆右邊（日曆右緣 + 10 px），標題「2027 年 1 月 9 日的事件」、內文「1 月 9 日（六）」正確；
-- 在標題欄按 Enter 立刻存檔：事件寫進 `events.json`、出現在上方列表、表單清空回到「新增事件」；
-- 錯誤紀錄檔沒有任何錯誤。
-- 浮窗、刪除、不透明度選單需要真的移動滑鼠或操作選單列，我的工具做不到又會干擾你使用電腦，留給你確認。
+### Real-app checks (2026-12-14, test folder)
+- Dates with events show a dot: a yellow dot on the 24th, a white dot on today's (the 14th) red background;
+- clicking a date opens the editor to the right of the calendar (the calendar's right edge + 10 px), with the title "2027 年 1 月 9 日的事件" (events on 9 January 2027) and the heading "1 月 9 日（六）" (Sat, 9 January) correct;
+- pressing Enter in the title field saves at once: the event is written to `events.json` and appears in the list at the top, and the form clears back to "New event";
+- the error log has no errors.
+- The popup, deleting and the opacity menu need real mouse movement or the menu bar, which my tools can't do without disturbing your use of the computer, so they're left for you to confirm.
 
-### 待實機確認
-- 事件新增、修改、刪除後，日曆小點立刻出現或消失；
-- 浮窗約 0.3 秒出現、不超出螢幕、滑鼠移開就消失；DeskPebble 不在前景時也會出現；
-- 「日曆背景不透明度」各段的效果；
-- 改系統時間跨過午夜後，「今天」標亮正確移動。
+### Still to confirm in the real app
+- After adding, changing or deleting an event, the calendar dot appears or disappears at once;
+- the popup appears after about 0.3 s, stays on screen, and disappears when the mouse leaves; it also appears when DeskPebble isn't in front;
+- the effect of each "Calendar background opacity" step;
+- after changing the system time past midnight, the "today" highlight moves correctly.
 
-## 附錄 F：第 3 階段結果紀錄
+## Appendix F: phase 3 results
 
-### 實作內容
-- 8 種紙色：黃、綠、粉紅、紫、藍、橘、灰、深灰（深灰配白字、淺藍連結）；從右鍵選單「紙張顏色」切換，目前的顏色打勾。
-- 右鍵選單：粗體（⌘B）、設定連結…（⌘K）、移除連結（游標或選取範圍在連結上才出現；在連結上按右鍵會選取整個連結）、紙張顏色、新增便條、刪除便條…。
-- ⌘K／Ctrl+K 連結框（便條底部的小輸入列）：
-  - 有選取文字：把選取的文字設成連結；
-  - 游標在連結上：修改網址；清空後按確定就移除連結；
-  - 沒有選取：插入新連結，顯示文字就是網址；
-  - 可以省略 `https://`（`example.com` → `https://example.com`），email 會變成 `mailto:`；`javascript:`、`file:` 等其他類型一律拒絕。
-  - Enter 確定、Esc 取消、點回便條就關閉。
-- 打字時自動連結：網址後面打空白或換行、貼上含網址的文字、便條失去焦點時，網址變成連結。
-- 點連結：用預設瀏覽器（或郵件程式）開啟；Rust 端再檢查一次只開 http、https、mailto。
-- 系統匣新增「便條背景不透明度」子選單，所有便條一起套用。
-- 新增外掛 `tauri-plugin-opener`。
+### What was built
+- 8 paper colors: yellow, green, pink, purple, blue, orange, gray, dark gray (dark gray has white text and light blue links); switched from "Paper color" in the right-click menu, with the current color checked.
+- Right-click menu: Bold (⌘B), Set link… (⌘K), Remove link (shown only when the cursor or selection is on a link; right-clicking a link selects the whole link), Paper color, New note, Delete note….
+- The ⌘K / Ctrl+K link box (a small input bar at the bottom of the note):
+  - with text selected: makes the selected text a link;
+  - with the cursor on a link: changes its address; clearing it and confirming removes the link;
+  - with nothing selected: inserts a new link whose text is the address;
+  - `https://` may be left out (`example.com` → `https://example.com`), and an email address becomes `mailto:`; `javascript:`, `file:` and all other kinds are rejected.
+  - Enter confirms, Esc cancels, clicking back in the note closes it.
+- Auto-links while typing: a URL becomes a link when you type a space or a line break after it, when pasted text contains it, or when the note loses focus.
+- Clicking a link: opens it in the default browser (or mail program); Rust checks again that only http, https and mailto are opened.
+- The tray menu gained a "Note background opacity" submenu, applied to all notes together.
+- Added the `tauri-plugin-opener` plugin.
 
-### 自動驗證（2026-12-14）
-- Rust 單元測試 25 項全部通過：新增連結安全檢查。
-- 前端單元測試 29 項全部通過：新增打字中的網址偵測、連結框輸入的解析與拒絕。
+### Automated checks (2026-12-14)
+- All 25 Rust unit tests pass: new link safety checks.
+- All 29 frontend unit tests pass: new tests for URL detection while typing, and for parsing and rejecting input in the link box.
 
-### 實機驗證（2026-12-14，測試資料夾）
-- 黃、深灰、藍、綠四種紙色顯示正確；深灰是白字、淺藍連結。
-- 在空白便條輸入「看 https://deskpebble.test/x 後面文字」：打空白時網址變成連結，游標留在連結後面，後面的字接在正確位置。
-  - 第一版有錯：WebKit 拆開文字節點時不會跟著移動游標，後面的字跑到連結前面；已改成手動把游標放回去。
-- ⌘K 在文字結尾插入 `example.com/k` → 顯示 `https://example.com/k` 的連結；之後繼續打字不會被併進連結。
-- 選取「說明」兩字按 ⌘K 輸入 `deskpebble.test/doc` → 變成連結。
-- 存檔內容：`看 https://deskpebble.test/x 後面文字https://example.com/k [說明](https://deskpebble.test/doc)`。
+### Real-app checks (2026-12-14, test folder)
+- Yellow, dark gray, blue and green papers display correctly; dark gray has white text and light blue links.
+- Typing "看 https://deskpebble.test/x 後面文字" ("see …, then more text") in an empty note: on the space, the URL becomes a link, the cursor stays after the link, and the following text lands in the right place.
+  - The first version had a bug: WebKit doesn't move the cursor when it splits a text node, so the following text ended up before the link. The cursor is now put back by hand.
+- ⌘K at the end of the text with `example.com/k` → a link shown as `https://example.com/k`; text typed afterwards isn't merged into the link.
+- Selecting the two characters "說明" ("help") and pressing ⌘K with `deskpebble.test/doc` → they become a link.
+- Saved content: `看 https://deskpebble.test/x 後面文字https://example.com/k [說明](https://deskpebble.test/doc)`.
 
-### 待實機確認
-- 右鍵選單：粗體、設定連結、移除連結、紙張顏色（我的工具無法操作原生右鍵選單）；
-- 點連結會開預設瀏覽器；
-- 「便條背景不透明度」各段的效果。
+### Still to confirm in the real app
+- The right-click menu: Bold, Set link, Remove link, Paper color (my tools can't drive the native right-click menu);
+- clicking a link opens the default browser;
+- the effect of each "Note background opacity" step.
 
-## 附錄 G：第 4 階段結果紀錄
+## Appendix G: phase 4 results
 
-### 實作內容
-- 「開機時啟動」（選單列打勾）：macOS 用 LaunchAgent（`~/Library/LaunchAgents/DeskPebble.plist`），Windows 用登錄檔的 Run 機碼。啟動的是「打開這個選項的那一份 DeskPebble」，所以請從「應用程式」資料夾裡的 DeskPebble 打開這個選項。新增外掛 `tauri-plugin-autostart`。
-- 「隱藏全部／顯示全部」：同一個選單項目，文字會跟著切換。
-  - 顯示全部時，會順便把跑到螢幕外的視窗移回主螢幕（同 4.4）；
-  - 隱藏時新增便條，會先全部顯示；
-  - 隱藏時再打開一次 DeskPebble（例如從「應用程式」或 Spotlight），也會全部顯示；
-  - 隱藏狀態不存檔，重開程式一律顯示。
-- 結束前存檔：第 1 階段已完成（通知便條存檔、等 0.3 秒再結束）。
-- 已安裝到 `/Applications/DeskPebble.app`，並改從這裡執行（資料檔不變）。
+### What was built
+- "Start at login" (checked in the menu bar menu): macOS uses a LaunchAgent (`~/Library/LaunchAgents/DeskPebble.plist`), Windows the registry's Run key. It starts "the copy of DeskPebble that turned this option on", so turn it on from the DeskPebble in the Applications folder. Added the `tauri-plugin-autostart` plugin.
+- "Hide all / Show all": one menu item whose text switches.
+  - Show all also moves windows that are off screen back to the main screen (as in 4.4);
+  - adding a note while hidden shows everything first;
+  - opening DeskPebble again while hidden (for example from Applications or Spotlight) also shows everything;
+  - the hidden state isn't saved; restarting the app always shows everything.
+- Saving before quitting: already done in phase 1 (notes are told to save, then the app waits 0.3 s and quits).
+- Installed to `/Applications/DeskPebble.app`, and now run from there (data files unchanged).
 
-### 資源量測（2026-12-14，日曆 ＋ 5 張便條，閒置 1 分鐘後，`scripts/measure-mem.sh deskpebble 60`）
+### Resource measurements (2026-12-14, calendar + 5 notes, after 1 minute idle, `scripts/measure-mem.sh deskpebble 60`)
 
-| 項目 | 結果 | 目標 |
+| Item | Result | Target |
 |---|---|---|
-| 記憶體（9 個程序加總） | 92.2 MB（主程式 22.1、GPU 12.5、6 個 WebContent 各約 9、Networking 2.9） | ≤ 110 MB ✓ |
-| CPU（60 秒平均） | 0.01% | ≤ 0.1% ✓ |
-| 啟動到 6 個視窗出現 | 1.79 秒 | ≤ 2 秒 ✓ |
+| Memory (9 processes together) | 92.2 MB (main program 22.1, GPU 12.5, 6 WebContent processes about 9 each, Networking 2.9) | ≤ 110 MB ✓ |
+| CPU (60-second average) | 0.01% | ≤ 0.1% ✓ |
+| Launch until 6 windows show | 1.79 s | ≤ 2 s ✓ |
 
-### 待你確認
-- 附錄 A 的 Mac 手動測試清單（第 0～3 階段已確認過的項目可以快速帶過）；
-- 選單列：「隱藏全部／顯示全部」「開機時啟動」（打勾後重新開機或登出再登入，確認會自動啟動）；
-- 24 小時常駐：隔天再跑一次 `scripts/measure-mem.sh`，記憶體沒有明顯成長。
+### For you to confirm
+- The Mac manual checklist in appendix A (items already confirmed in phases 0–3 can be gone through quickly);
+- the menu bar: "Hide all / Show all", "Start at login" (after checking it, restart or log out and back in to confirm it starts automatically);
+- 24 hours of running: run `scripts/measure-mem.sh` again the next day; memory shouldn't have grown noticeably.
 
-## 附錄 H：第 5 階段結果紀錄
+## Appendix H: phase 5 results
 
-### 實作內容
-- `desktop/win.rs`：
-  - 工具視窗樣式（`WS_EX_TOOLWINDOW`、去掉 `WS_EX_APPWINDOW`）：不出現在工作列和 Alt+Tab；
-  - 擁有者設成桌面視窗（Progman）：Win+D、「顯示桌面」不會藏起來；
-  - Win+D 備案：桌面變成前景時，把被縮小或隱藏的日曆和便條顯示回來；
-  - WebView2 低記憶體模式：沒有焦點時設成 Low，取得焦點時恢復 Normal；
-  - 所有 Win32 呼叫都在主執行緒上執行。
-- 視窗被意外關掉時自動重建（所有平台）：不是刪除便條、也不是結束程式時被關掉的日曆或便條，約 2 秒後依資料檔重建。主要是預防檔案總管重新啟動時，連帶關掉它擁有的視窗。
-- `--spike-no-desktop-owner`：不設擁有者，只靠備案處理 Win+D，用來在 Win10 上比較兩種做法。
-- 高解析度縮放：位置存實體像素、尺寸存邏輯像素（第 1 階段起就是這樣），Tauri 預設會依每個螢幕的縮放比例處理；需要在 Win10 實測。
-- `scripts/measure-mem.ps1`：加總主程式和所有 WebView2 子程序的記憶體（工作管理員的「記憶體（私人工作集）」），可加上 `-Seconds 60` 量 CPU 平均。
-- `docs/windows-build.md`：Win10 安裝編譯環境、取得程式碼、編譯、測試、回報的步驟。
-- 新增 Windows 專用相依套件 `windows` 0.62、`webview2-com` 0.39（和 Tauri 用的版本相同，視窗代碼和 WebView2 型別才能共用）。
+### What was built
+- `desktop/win.rs`:
+  - tool-window style (`WS_EX_TOOLWINDOW`, with `WS_EX_APPWINDOW` removed): not in the taskbar or Alt+Tab;
+  - the desktop window (Progman) as owner: Win+D and "Show desktop" don't hide the windows;
+  - Win+D fallback: when the desktop comes to the front, minimized or hidden calendar and notes are shown again;
+  - WebView2 low-memory mode: Low when unfocused, back to Normal on focus;
+  - all Win32 calls run on the main thread.
+- Rebuilding windows closed by accident (all platforms): a calendar or note window that closes while it isn't being deleted and the app isn't quitting is rebuilt from the data files after about 2 s. This mainly guards against Explorer restarting and taking the windows it owns with it.
+- `--spike-no-desktop-owner`: sets no owner and relies only on the fallback for Win+D, to compare both approaches on Win10.
+- High-DPI scaling: positions in physical pixels and sizes in logical pixels (as since phase 1); Tauri handles each screen's scaling by default; needs testing on Win10.
+- `scripts/measure-mem.ps1`: sums the memory of the main program and all WebView2 child processes (Task Manager's "Memory (private working set)"); add `-Seconds 60` for an average CPU.
+- `docs/windows-build.md`: steps to set up the Win10 build environment, get the code, build, test and report.
+- New Windows-only dependencies `windows` 0.62 and `webview2-com` 0.39 (the same versions Tauri uses, so window handles and WebView2 types can be shared).
 
-### 驗證狀況
-- Mac 上的 Rust 測試 25 項、前端測試 29 項全部通過；Windows 專用的程式碼在 Mac 上不會編譯。
-- 這台 Mac 的 Rust 是 Homebrew 版，沒有 rustup，無法安裝 Windows 的標準函式庫來做型別檢查。所以 `win.rs` 用到的每個 API，都已經對照本機下載的 `windows` 0.62.2、`webview2-com` 0.39.1、`tauri` 2.13.1 原始碼確認過函式簽章。
-- **待你在 Win10 上編譯與實測**（附錄 B），並回報 `measure-mem.ps1` 的數字。
+### Verification status
+- On the Mac, all 25 Rust tests and 29 frontend tests pass; the Windows-only code isn't compiled on a Mac.
+- This Mac's Rust comes from Homebrew, without rustup, so the Windows standard library can't be installed for type checking. Instead, every API used in `win.rs` has had its function signature checked against the locally downloaded sources of `windows` 0.62.2, `webview2-com` 0.39.1 and `tauri` 2.13.1.
+- **Waiting for you to build and test on Win10** (appendix B), and to report the `measure-mem.ps1` numbers.
 
-## 附錄 I：全面程式碼審查（2026-12-14）
+## Appendix I: full code review (2026-12-14)
 
-第 0～5 階段完成後，逐一檢查所有 Rust、前端程式和腳本，修正下列問題：
+After phases 0–5 were done, every Rust file, frontend file and script was checked, and these problems were fixed:
 
-| 問題 | 影響 | 修正 |
+| Problem | Impact | Fix |
 |---|---|---|
-| 鎖定／解鎖會連事件編輯視窗和 hover 浮窗一起設定「可調整大小」 | 解鎖後，事件編輯視窗變成可以拉大縮小 | 只套用到日曆和便條 |
-| macOS 上 Ctrl+B、Ctrl+K 也被當成粗體和連結快捷鍵 | 蓋掉系統的文字操作鍵（Ctrl+B 游標左移、Ctrl+K 刪到行尾） | macOS 只用 Cmd，Windows 只用 Ctrl |
-| 貼上的網址如果剛好在游標前，要等打空白或離開便條才變成連結 | 和「貼上網址會自動變成連結」不符 | 貼上時立刻轉成連結 |
-| Rust 端的錯誤只印到主控台，release 版看不到 | 資料檔壞掉改用備份、存檔失敗、視窗重建失敗等都沒有紀錄；Win10 回報時也看不到 | 和網頁錯誤一起寫進 `deskpebble.log` |
-| 備份（`.bak`）複製失敗時，存檔也跟著失敗，而且之後每次都失敗 | 資料只留在記憶體，結束程式就遺失 | 備份失敗只記錄，照常存檔（新增單元測試） |
-| Windows 上防毒軟體或索引服務短暫占用檔案時，存檔的改名會失敗 | 結束前最後的修改可能遺失 | 改名失敗時重試，最多 0.2 秒 |
-| Windows 檔案總管重新啟動後，視窗失去擁有者（桌面視窗） | Win+D 又會把日曆和便條藏起來，要重開 DeskPebble 才恢復 | 桌面變成前景時，檢查並重設擁有者 |
+| Lock/unlock also set "resizable" on the event editor and the hover popup | After unlocking, the event editor could be resized | Applied only to the calendar and notes |
+| On macOS, Ctrl+B and Ctrl+K were also treated as the bold and link shortcuts | They overrode the system's text keys (Ctrl+B moves the cursor left, Ctrl+K deletes to the end of the line) | macOS uses only Cmd, Windows only Ctrl |
+| A pasted URL right before the cursor became a link only after typing a space or leaving the note | Didn't match "a pasted URL becomes a link automatically" | It becomes a link on paste |
+| Rust errors went only to the console, invisible in release builds | Falling back to a backup for a broken data file, failed saves, failed window rebuilds and so on left no record; nothing to see in Win10 reports either | Written to `deskpebble.log` along with page errors |
+| When copying the backup (`.bak`) failed, the save failed too, and kept failing every time after | Data stayed only in memory and was lost on quit | A backup failure is only logged; saving goes ahead (new unit test) |
+| On Windows, when antivirus or indexing briefly holds the file, the rename during a save fails | The last changes before quitting could be lost | Retry the rename on failure, for up to 0.2 s |
+| After Windows Explorer restarts, the windows lose their owner (the desktop window) | Win+D hides the calendar and notes again, until DeskPebble is restarted | When the desktop comes to the front, check and reset the owner |
 
-驗證：Rust 測試 26 項、前端測試 29 項全部通過；macOS 實機確認啟動、錯誤紀錄、快捷鍵。Windows 專用的程式碼一樣只能對照套件原始碼確認簽章，待 Win10 編譯實測。
-
+Verification: all 26 Rust tests and 29 frontend tests pass; on macOS the real app confirmed launch, the error log and the shortcuts. The Windows-only code, again, could only have its signatures checked against the crate sources; it awaits a build and tests on Win10.

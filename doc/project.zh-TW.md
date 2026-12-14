@@ -35,7 +35,7 @@ DeskPebble 是什麼、在這個專案工作的規則，以及程式的架構。
 
 **文件**
 - 每份文件都有英文版（`name.md`）和繁體中文版（`name.zh-TW.md`），內容相同。先寫英文版，再寫中文版。AI 只讀英文版。
-- 2026-12-15 以前寫的文件只有中文版：README.md、docs/guide/、docs/implementation-plan.md、docs/windows-build.md。
+- App 的介面是繁體中文。英文文件引用介面文字時，先寫中文，再附上意思：「鎖定位置」(Lock position)。
 
 **Git**
 - Commit、merge commit 和 pull request：英文標題、繁體中文內文。
@@ -93,7 +93,7 @@ src-tauri/src/      main.rs（啟動、外掛）、model.rs（資料結構、輸
 tests/              前端單元測試（Node 內建的測試工具）
 scripts/            measure-mem.sh ＋ memreport.swift（macOS）、measure-mem.ps1（Windows）
 doc/                project.md、handoff.md（給 AI 看），每份都附 .zh-TW.md 中文版
-docs/               計畫書、Windows 編譯步驟、入門教學（只有中文）
+docs/               計畫書、Windows 編譯步驟、入門教學
 .claude/            settings.json ＋ hooks/check-docs.sh（Stop hook，見 CLAUDE.md）
 ```
 
@@ -117,8 +117,11 @@ npm run tauri build -- --bundles nsis   # Windows：做出安裝檔
 scripts/measure-mem.sh deskpebble 60    # macOS：量 60 秒的記憶體和 CPU
 ```
 
-## 其他文件（只有繁體中文）
+## 其他文件
 
+下列每份文件都另有繁體中文版（`name.zh-TW.md`）。這些文件原本用中文寫成，英文版在 2026-12-15 補上。
+
+- README.md：DeskPebble 是什麼、下列文件的連結、開發者指令。
 - docs/implementation-plan.md：完整設計、決策紀錄、手動測試清單（附錄 A 是 macOS、B 是 Windows），以及每個階段的結果（附錄 C～I）。
 - docs/windows-build.md：在 Windows 10 上編譯、測試和回報的步驟。
 - docs/guide/：入門教學（using.md、build-mac.md、build-windows.md）。

@@ -1,87 +1,89 @@
-# 在 Windows 10 上編譯 DeskPebble
+# Build DeskPebble on Windows 10
 
-這份教學會一步一步帶你在 Windows 10 上做出 DeskPebble。
+English | [繁體中文](build-windows.zh-TW.md)
 
-「編譯」就是把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。照著做，最後你會得到一個 DeskPebble 的**安裝檔**，連按兩下就能把 DeskPebble 裝到電腦上。
+This guide takes you step by step through making DeskPebble on Windows 10.
 
-> **注意**：Windows 版的 DeskPebble 還在測試中。編譯或使用時遇到問題，請照最後面的「[遇到問題怎麼辦](#遇到問題怎麼辦)」回報。想幫忙做完整測試的話，請看 [Windows 測試清單](../windows-build.md)。
+"Building" means turning the code (text written for people to read) into a program the computer can run directly. Follow along, and at the end you'll have a DeskPebble **installer**: double-click it to install DeskPebble on your computer.
 
-## 目錄
+> **Note**: the Windows version of DeskPebble is still being tested. If you run into problems building or using it, report them as described in "[If something goes wrong](#if-something-goes-wrong)" at the end. If you'd like to help with full testing, see the [Windows test checklist](../windows-build.md).
 
-- [開始之前](#開始之前)
-- [第 1 步：安裝 C++ 編譯工具](#第-1-步安裝-c-編譯工具)
-- [第 2 步：安裝 Rust](#第-2-步安裝-rust)
-- [第 3 步：安裝 Node.js](#第-3-步安裝-nodejs)
-- [第 4 步：安裝 Git](#第-4-步安裝-git)
-- [第 5 步：打開「命令提示字元」，檢查工具](#第-5-步打開命令提示字元檢查工具)
-- [第 6 步：下載 DeskPebble 的程式碼](#第-6-步下載-deskpebble-的程式碼)
-- [第 7 步：下載 DeskPebble 需要的套件](#第-7-步下載-deskpebble-需要的套件)
-- [第 8 步：檢查程式有沒有問題（可以跳過）](#第-8-步檢查程式有沒有問題可以跳過)
-- [第 9 步：編譯](#第-9-步編譯)
-- [第 10 步：安裝 DeskPebble](#第-10-步安裝-deskpebble)
-- [以後要更新到新版本](#以後要更新到新版本)
-- [遇到問題怎麼辦](#遇到問題怎麼辦)
+## Contents
+
+- [Before you start](#before-you-start)
+- [Step 1: Install the C++ build tools](#step-1-install-the-c-build-tools)
+- [Step 2: Install Rust](#step-2-install-rust)
+- [Step 3: Install Node.js](#step-3-install-nodejs)
+- [Step 4: Install Git](#step-4-install-git)
+- [Step 5: Open Command Prompt and check the tools](#step-5-open-command-prompt-and-check-the-tools)
+- [Step 6: Download the DeskPebble code](#step-6-download-the-deskpebble-code)
+- [Step 7: Download the packages DeskPebble needs](#step-7-download-the-packages-deskpebble-needs)
+- [Step 8: Check that the code works (optional)](#step-8-check-that-the-code-works-optional)
+- [Step 9: Build](#step-9-build)
+- [Step 10: Install DeskPebble](#step-10-install-deskpebble)
+- [Updating to a new version later](#updating-to-a-new-version-later)
+- [If something goes wrong](#if-something-goes-wrong)
 
 ---
 
-## 開始之前
+## Before you start
 
-**你需要準備：**
+**You need:**
 
-- 一台 Windows 10（64 位元）的電腦，版本是 1803 或更新。
-  - 查版本的方法：按 **Win + R**（Win 是有視窗圖案的那個鍵），輸入 `winver`，按 Enter。跳出來的視窗裡會寫「版本 22H2」之類的字。
-- 可以上網。
-- 大約 **15 GB** 的硬碟空間（C++ 編譯工具很大）。
-- 可以安裝軟體的權限。安裝時，如果跳出「你要允許此 App 變更你的裝置嗎？」，要能按「**是**」。
-- 大約 **1～2 小時**。大部分的時間是在等下載和安裝。
+- A Windows 10 (64-bit) computer, version 1803 or later.
+  - To check the version: press **Win + R** (Win is the key with the Windows logo), type `winver` and press Enter. The window that pops up says something like "Version 22H2".
+- An internet connection.
+- About **15 GB** of free disk space (the C++ build tools are big).
+- Permission to install software. When "Do you want to allow this app to make changes to your device?" pops up during installs, you need to be able to click "**Yes**".
+- About **1–2 hours**. Most of that time is waiting for downloads and installs.
 
-> **公司的電腦**：安裝軟體前，請先確認公司允許你安裝這些工具。
+> **Work computers**: before installing anything, make sure your company allows you to install these tools.
 
-**先認識幾個詞：**
+**A few words first:**
 
-| 詞 | 意思 |
+| Word | Meaning |
 |---|---|
-| 命令提示字元 | Windows 內建的程式。在裡面打字，就能叫電腦做事。 |
-| 指令 | 在命令提示字元裡打的一行字，例如 `node --version`。 |
-| 執行指令 | 把指令貼進命令提示字元，再按 **Enter**。 |
-| 資料夾 | 就是檔案總管裡的資料夾。 |
+| Command Prompt | A program that comes with Windows. You type in it to tell the computer what to do. |
+| Command | A line you type in Command Prompt, for example `node --version`. |
+| Run a command | Paste the command into Command Prompt, then press **Enter**. |
+| Folder | A folder in File Explorer. |
 
-**怎麼「執行指令」：**
+**How to "run a command":**
 
-1. 在這份教學裡，用滑鼠選取灰色框框裡的指令，按 **Ctrl + C** 複製。
-   （在 GitHub 上看這份教學時，也可以按灰色框框右上角的複製按鈕。）
-2. 點一下命令提示字元的視窗，按 **Ctrl + V** 貼上（或在視窗裡按一下滑鼠右鍵，也會貼上）。
-3. 按 **Enter**。
-4. 等它跑完。跑完的意思是：最下面又出現一行像 `C:\dev\deskpebble>` 這樣、最後面是 `>` 的字。
+1. In this guide, select the command in a gray box with the mouse and press **Ctrl + C** to copy it.
+   (When reading this guide on GitHub, you can also click the copy button in the top-right corner of the gray box.)
+2. Click the Command Prompt window and press **Ctrl + V** to paste (right-clicking inside the window also pastes).
+3. Press **Enter**.
+4. Wait until it finishes. Finished means a new line like `C:\dev\deskpebble>`, ending with `>`, appears at the bottom.
 
-> **小提醒**：一次只貼一行指令。等上一行跑完，再貼下一行。
-
----
-
-## 第 1 步：安裝 C++ 編譯工具
-
-Rust 在 Windows 上需要微軟免費提供的 C++ 編譯工具（Visual Studio Build Tools）才能做出程式。這是最大、最久的一步。
-
-1. 用瀏覽器打開 <https://visualstudio.microsoft.com/visual-cpp-build-tools/>。
-2. 按「**下載 Build Tools**」（Download Build Tools）。
-3. 打開下載好的檔案（檔名像是 `vs_BuildTools.exe`）。跳出「你要允許此 App 變更你的裝置嗎？」時，按「**是**」。
-4. 按「**繼續**」，等它準備一下，會出現「Visual Studio Installer」視窗。
-5. 在「**工作負載**」這一頁，勾選「**使用 C++ 的桌面開發**」（英文是 Desktop development with C++）。
-6. 右邊的「安裝詳細資料」**不用改**，保留原本勾好的項目就好。
-7. 按右下角的「**安裝**」。
-8. 等它下載和安裝，大約要 20～60 分鐘。
-9. 裝好以後，如果它請你重新啟動電腦，就重新啟動。
+> **Tip**: paste only one command at a time. Wait until one finishes before pasting the next.
 
 ---
 
-## 第 2 步：安裝 Rust
+## Step 1: Install the C++ build tools
 
-Rust 是 DeskPebble 主程式用的程式語言。
+On Windows, Rust needs Microsoft's free C++ build tools (Visual Studio Build Tools) to make programs. This is the biggest and longest step.
 
-1. 用瀏覽器打開 <https://rustup.rs>。
-2. 按「**rustup-init.exe (64-bit)**」下載。
-3. 打開下載好的 `rustup-init.exe`，會出現一個黑色的視窗。
-4. 畫面上有一段英文，請找到這幾行：
+1. Open <https://visualstudio.microsoft.com/visual-cpp-build-tools/> in your browser.
+2. Click "**Download Build Tools**".
+3. Open the downloaded file (named something like `vs_BuildTools.exe`). When "Do you want to allow this app to make changes to your device?" pops up, click "**Yes**".
+4. Click "**Continue**" and wait a moment. The "Visual Studio Installer" window appears.
+5. On the "**Workloads**" tab, check "**Desktop development with C++**".
+6. **Don't change** the "Installation details" on the right; keep the items that are already checked.
+7. Click "**Install**" in the bottom-right corner.
+8. Wait for it to download and install. This takes about 20–60 minutes.
+9. When it's done, if it asks you to restart the computer, restart it.
+
+---
+
+## Step 2: Install Rust
+
+Rust is the programming language of DeskPebble's main program.
+
+1. Open <https://rustup.rs> in your browser.
+2. Click "**rustup-init.exe (64-bit)**" to download it.
+3. Open the downloaded `rustup-init.exe`. A black window appears.
+4. Find these lines in the text on screen:
 
    ```
    default host triple: x86_64-pc-windows-msvc
@@ -92,53 +94,53 @@ Rust 是 DeskPebble 主程式用的程式語言。
    >
    ```
 
-   確認 `default host triple` 那一行的最後面是 **msvc**，然後直接按 **Enter**，表示「用標準的方式安裝」。
-5. 等它下載和安裝。看到 `Rust is installed now. Great!`，再按一次 **Enter**，視窗就會關掉。
+   Check that the `default host triple` line ends with **msvc**, then just press **Enter**, which means "install the standard way".
+5. Wait for it to download and install. When you see `Rust is installed now. Great!`, press **Enter** once more and the window closes.
 
-> **小提醒**：如果畫面一開始出現 `Rust Visual C++ prerequisites`，表示第 1 步沒有裝好。請按視窗右上角的 **X** 把它關掉，回去重做第 1 步，再回來做這一步。
-
----
-
-## 第 3 步：安裝 Node.js
-
-Node.js 是用來處理 DeskPebble 畫面那一部分程式的工具。
-
-1. 用瀏覽器打開 <https://nodejs.org>。
-2. 下載 **LTS** 版本（LTS 的意思是「長期支援」，比較穩定）。請選 **Windows 安裝程式**，檔名的最後面是 `.msi`。
-3. 打開下載好的 `.msi` 檔。安裝程式是英文的，照下面這樣按：
-   1. **Next**（下一步）
-   2. 勾選 **I accept the terms in the License Agreement**（我同意授權條款），按 **Next**
-   3. **Next**（安裝位置不用改）
-   4. **Next**（要安裝的項目不用改）
-   5. 看到 **Tools for Native Modules** 這一頁時，**不要勾選**下面的選項，直接按 **Next**
-   6. **Install**（安裝）。跳出「你要允許此 App 變更你的裝置嗎？」時，按「**是**」
-   7. **Finish**（完成）
+> **Tip**: if the screen starts with `Rust Visual C++ prerequisites`, step 1 didn't install properly. Click the **X** in the top-right corner to close the window, redo step 1, then come back to this step.
 
 ---
 
-## 第 4 步：安裝 Git
+## Step 3: Install Node.js
 
-Git 是用來下載程式碼的工具。
+Node.js is the tool that handles the part of DeskPebble that draws what you see on screen.
 
-1. 用瀏覽器打開 <https://git-scm.com/download/win>。
-2. 按「**Click here to download**」，下載 64 位元的安裝檔。
-3. 打開下載好的檔案。跳出「你要允許此 App 變更你的裝置嗎？」時，按「**是**」。
-4. 安裝程式是英文的，而且有很多頁。**全部都不用改**，一直按 **Next**，最後按 **Install**。
-5. 裝好以後，按 **Finish**。
+1. Open <https://nodejs.org> in your browser.
+2. Download the **LTS** version (LTS means "long-term support"; it is more stable). Choose the **Windows installer**, whose file name ends in `.msi`.
+3. Open the downloaded `.msi` file and click through like this:
+   1. **Next**
+   2. Check **I accept the terms in the License Agreement**, then click **Next**
+   3. **Next** (no need to change the install location)
+   4. **Next** (no need to change the features to install)
+   5. On the **Tools for Native Modules** page, **don't check** the option below; just click **Next**
+   6. **Install**. When "Do you want to allow this app to make changes to your device?" pops up, click "**Yes**"
+   7. **Finish**
 
 ---
 
-## 第 5 步：打開「命令提示字元」，檢查工具
+## Step 4: Install Git
 
-1. 按左下角的「**開始**」。
-2. 直接打 `cmd`。
-3. 點選「**命令提示字元**」。
+Git is the tool that downloads the code.
 
-你會看到一個黑色的視窗，裡面有一行字，最後面是 `>`。這就是命令提示字元。
+1. Open <https://git-scm.com/download/win> in your browser.
+2. Click "**Click here to download**" to get the 64-bit installer.
+3. Open the downloaded file. When "Do you want to allow this app to make changes to your device?" pops up, click "**Yes**".
+4. The installer has many pages. **Don't change anything**: keep clicking **Next**, and finally click **Install**.
+5. When it's done, click **Finish**.
 
-> **小提醒**：一定要在裝好第 1～4 步的工具**之後**，才打開命令提示字元。如果在那之前就打開了，請把它關掉，再重新打開一次。
+---
 
-**檢查工具有沒有裝好**，一行一行執行：
+## Step 5: Open Command Prompt and check the tools
+
+1. Click "**Start**" in the bottom-left corner.
+2. Just type `cmd`.
+3. Click "**Command Prompt**".
+
+You'll see a black window with a line of text ending in `>`. That's Command Prompt.
+
+> **Tip**: open Command Prompt only **after** installing the tools from steps 1–4. If you opened it before that, close it and open it again.
+
+**Check that the tools are installed** by running these one line at a time:
 
 ```
 cargo --version
@@ -152,83 +154,83 @@ node --version
 git --version
 ```
 
-應該會看到：
+You should see:
 
-- `cargo 1.` 開頭的一行字
-- `v24` 或更大的數字開頭（例如 `v24.11.0`）的一行字
-- `git version 2.` 開頭的一行字
+- a line that starts with `cargo 1.`
+- a line that starts with `v24` or a bigger number (for example `v24.11.0`)
+- a line that starts with `git version 2.`
 
-> **小提醒**：如果看到 `'cargo' 不是內部或外部命令、可執行的程式或批次檔。`，請先把命令提示字元關掉再打開；還是不行的話，重新啟動電腦再試一次。
+> **Tip**: if you see `'cargo' is not recognized as an internal or external command, operable program or batch file.`, close Command Prompt and open it again first. If that doesn't help, restart the computer and try again.
 
 ---
 
-## 第 6 步：下載 DeskPebble 的程式碼
+## Step 6: Download the DeskPebble code
 
-我們把程式碼放在 `C:\dev` 這個資料夾裡。
+We'll put the code in a folder called `C:\dev`.
 
-> 為什麼不放在「文件」或「桌面」？因為這兩個資料夾在很多電腦上會自動同步到雲端硬碟。編譯時會產生上萬個小檔案，同步它們會讓電腦變得很慢。
+> Why not "Documents" or "Desktop"? On many computers those two folders sync to cloud storage automatically. A build creates tens of thousands of small files, and syncing them makes the computer very slow.
 
-1. 建立 `C:\dev` 資料夾：
+1. Create the `C:\dev` folder:
 
    ```
    mkdir C:\dev
    ```
 
-   （如果出現「子目錄或檔案 C:\dev 已經存在。」，沒關係，繼續下一步。）
+   (If you see "A subdirectory or file C:\dev already exists.", that's fine. Go on to the next step.)
 
-2. 移到 `C:\dev`：
+2. Move to `C:\dev`:
 
    ```
    cd /d C:\dev
    ```
 
-3. 下載程式碼：
+3. Download the code:
 
    ```
    git clone https://github.com/grtfou/deskpebble.git
    ```
 
-   看到 `Resolving deltas: 100%` 之類的字，就是下載好了。
+   When you see something like `Resolving deltas: 100%`, it's downloaded.
 
-4. 進到剛下載的資料夾：
+4. Go into the folder you just downloaded:
 
    ```
    cd deskpebble
    ```
 
-現在最後面那一行應該是 `C:\dev\deskpebble>`。
+The last line should now be `C:\dev\deskpebble>`.
 
-> **小提醒**：之後如果關掉了命令提示字元，重新打開後要先執行 `cd /d C:\dev\deskpebble`，回到這個資料夾，才能繼續下面的步驟。
+> **Tip**: if you close Command Prompt later, after opening it again first run `cd /d C:\dev\deskpebble` to get back to this folder before continuing with the steps below.
 
 ---
 
-## 第 7 步：下載 DeskPebble 需要的套件
+## Step 7: Download the packages DeskPebble needs
 
-套件是別人寫好、可以直接拿來用的小程式。執行：
+Packages are small programs other people wrote that we can use directly. Run:
 
 ```
 npm ci
 ```
 
-大約幾秒到 1 分鐘。最後看到 `added 21 packages` 之類的字，就是完成了。
+It takes a few seconds to a minute. When you see something like `added 21 packages` at the end, it's done.
 
-> **小提醒**：出現 `npm warn`（警告）沒關係，可以不用管它。出現 `npm error`（錯誤）才是有問題，請看最後面的「[遇到問題怎麼辦](#遇到問題怎麼辦)」。
+> **Tip**: an `npm warn` (warning) is fine; you can ignore it. Only an `npm error` means a problem. See "[If something goes wrong](#if-something-goes-wrong)" at the end.
 
 ---
 
-## 第 8 步：檢查程式有沒有問題（可以跳過）
+## Step 8: Check that the code works (optional)
 
-DeskPebble 有寫好的「自動檢查」，可以確認程式在你的電腦上運作正常。不想等的話，可以直接跳到第 9 步。
+DeskPebble comes with "automatic checks" that confirm the code works on your computer. If you don't want to wait, skip straight to step 9.
 
-1. 檢查畫面的部分：
+1. Check the on-screen part:
 
    ```
    npm test
    ```
 
-   最後面看到 `ℹ fail 0`，表示沒有任何一項失敗。
+   If you see `ℹ fail 0` at the end, nothing failed.
 
-2. 檢查主程式的部分（第一次大約要 5～10 分鐘）：
+2. Check the main program (the first time takes about 5–10 minutes):
 
    ```
    cd src-tauri
@@ -238,9 +240,9 @@ DeskPebble 有寫好的「自動檢查」，可以確認程式在你的電腦上
    cargo test
    ```
 
-   會出現很多行 `Compiling …`，這是正常的。最後面看到 `test result: ok.`，而且 `0 failed`，就是通過了。
+   Many lines of `Compiling …` appear; this is normal. If you see `test result: ok.` with `0 failed` at the end, it passed.
 
-3. 回到 `deskpebble` 資料夾：
+3. Go back to the `deskpebble` folder:
 
    ```
    cd ..
@@ -248,55 +250,55 @@ DeskPebble 有寫好的「自動檢查」，可以確認程式在你的電腦上
 
 ---
 
-## 第 9 步：編譯
+## Step 9: Build
 
-終於要做出 DeskPebble 了！執行：
+Time to make DeskPebble! Run:
 
 ```
 npm run tauri build -- --bundles nsis
 ```
 
-- 第一次大約要 **5～15 分鐘**，要看電腦的速度。
-- 第一次編譯時，它還會自動下載做安裝檔用的工具，所以要能上網。
-- 畫面會一直跑出 `Compiling …`，這是正常的，請耐心等。
+- The first time takes about **5–15 minutes**, depending on how fast your computer is.
+- The first build also downloads the tool that makes the installer, so you need an internet connection.
+- Lines of `Compiling …` keep scrolling by. This is normal, so please be patient.
 
-最後看到類似這樣的字，就完成了：
+When you see something like this at the end, it's done:
 
 ```
     Finished 1 bundle at:
         C:\dev\deskpebble\src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe
 ```
 
-`DeskPebble_0.1.0_x64-setup.exe` 就是 DeskPebble 的安裝檔。
+`DeskPebble_0.1.0_x64-setup.exe` is the DeskPebble installer.
 
 ---
 
-## 第 10 步：安裝 DeskPebble
+## Step 10: Install DeskPebble
 
-1. 執行這個指令，打開放著安裝檔的資料夾：
+1. Run this command to open the folder that holds the installer:
 
    ```
    start src-tauri\target\release\bundle\nsis
    ```
 
-2. 會跳出一個檔案總管視窗，裡面有 **DeskPebble_0.1.0_x64-setup.exe**。
-3. 連按兩下它。安裝程式是英文的：一直按 **Next**（下一步），再按 **Install**（安裝），最後按 **Finish**（完成）。
-4. 按左下角的「**開始**」，找到 **DeskPebble**，點一下打開它。
+2. A File Explorer window opens with **DeskPebble_0.1.0_x64-setup.exe** inside.
+3. Double-click it. Keep clicking **Next**, then **Install**, and finally **Finish**.
+4. Click "**Start**" in the bottom-left corner, find **DeskPebble** and click it to open it.
 
-螢幕左上角出現深色的月曆，螢幕右下角、時鐘旁邊出現 DeskPebble 的小圖示，就成功了！🎉
+If a dark calendar appears in the top-left corner of the screen, and the DeskPebble icon appears in the bottom-right corner next to the clock, it worked! 🎉
 
-（小圖示可能藏在時鐘旁邊的「**^**」小箭頭裡面。）
+(The icon may be hidden inside the small "**^**" arrow next to the clock.)
 
-接下來，請看[使用說明](using.md)，學怎麼用 DeskPebble。
+Next, read the [user guide](using.md) to learn how to use DeskPebble.
 
-> **想移除 DeskPebble 的話**：打開「設定」→「應用程式」，找到 DeskPebble，按「解除安裝」。
+> **To remove DeskPebble**: open Settings → Apps, find DeskPebble and click "Uninstall".
 
 ---
 
-## 以後要更新到新版本
+## Updating to a new version later
 
-1. 先把正在開著的 DeskPebble 關掉：點小圖示 →「**結束 DeskPebble**」。
-2. 在命令提示字元一行一行執行：
+1. First quit the running DeskPebble: click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
+2. In Command Prompt, run these one line at a time:
 
    ```
    cd /d C:\dev\deskpebble
@@ -314,24 +316,24 @@ npm run tauri build -- --bundles nsis
    npm run tauri build -- --bundles nsis
    ```
 
-3. 照[第 10 步](#第-10-步安裝-deskpebble)，再安裝一次新的安裝檔。你的事件和便條不會不見，因為它們存在另一個地方。
+3. Follow [step 10](#step-10-install-deskpebble) to install the new installer again. Your events and notes won't be lost, because they are kept somewhere else.
 
 ---
 
-## 遇到問題怎麼辦
+## If something goes wrong
 
-| 你看到的字 | 原因 | 怎麼做 |
+| What you see | Why | What to do |
 |---|---|---|
-| `'cargo' 不是內部或外部命令、可執行的程式或批次檔。` | Rust 沒裝好，或命令提示字元沒有重新打開 | 把命令提示字元關掉再打開。還是不行的話，重新啟動電腦；再不行，重做第 2 步。 |
-| `'node'`（或 `'npm'`）`不是內部或外部命令…` | Node.js 沒裝好，或命令提示字元沒有重新打開 | 把命令提示字元關掉再打開。還是不行的話，重做第 3 步。 |
-| `'git' 不是內部或外部命令…` | Git 沒裝好 | 重做第 4 步。 |
-| `linker 'link.exe' not found` | C++ 編譯工具沒裝好 | 重做第 1 步，記得勾選「使用 C++ 的桌面開發」。 |
-| 有 `could not find` 和 `Cargo.toml` 的一行字，或 `Could not read package.json` | 不在正確的資料夾裡 | 先執行 `cd /d C:\dev\deskpebble`，再試一次。 |
-| `fatal: destination path 'deskpebble' already exists` | 程式碼已經下載過了 | 不用再下載。執行 `cd /d C:\dev\deskpebble`，然後繼續下一步。 |
-| 下載到一半停住、或出現 `network`、`timed out` 之類的字 | 網路不穩 | 確認網路正常，再執行一次同一行指令。 |
-| 安裝時出現「Windows 已保護您的電腦」 | Windows 不認得這個自己做的程式 | 按「**其他資訊**」，再按「**仍要執行**」。 |
+| `'cargo' is not recognized as an internal or external command, operable program or batch file.` | Rust isn't installed properly, or Command Prompt wasn't reopened | Close Command Prompt and open it again. If that doesn't help, restart the computer; if it still doesn't work, redo step 2. |
+| `'node'` (or `'npm'`) `is not recognized as an internal or external command…` | Node.js isn't installed properly, or Command Prompt wasn't reopened | Close Command Prompt and open it again. If that doesn't help, redo step 3. |
+| `'git' is not recognized as an internal or external command…` | Git isn't installed properly | Redo step 4. |
+| `linker 'link.exe' not found` | The C++ build tools aren't installed properly | Redo step 1, and remember to check "Desktop development with C++". |
+| A line with `could not find` and `Cargo.toml`, or `Could not read package.json` | You're not in the right folder | Run `cd /d C:\dev\deskpebble` first, then try again. |
+| `fatal: destination path 'deskpebble' already exists` | The code was already downloaded | No need to download it again. Run `cd /d C:\dev\deskpebble` and continue with the next step. |
+| The download stops halfway, or you see words like `network` or `timed out` | The internet connection is unstable | Check your connection, then run the same command again. |
+| "Windows protected your PC" appears during installation | Windows doesn't recognize a program you built yourself | Click "**More info**", then "**Run anyway**". |
 
-還是解決不了的話：
+If you still can't solve it:
 
-1. 在命令提示字元裡，用滑鼠選取**整段錯誤訊息**，按 **Ctrl + C** 複製。
-2. 到 <https://github.com/grtfou/deskpebble/issues> 開一個新的問題回報（New issue），把錯誤訊息貼上去，並寫下你做到第幾步。
+1. In Command Prompt, select **the whole error message** with the mouse and press **Ctrl + C** to copy it.
+2. Go to <https://github.com/grtfou/deskpebble/issues>, open a new issue (New issue), paste the error message, and write down which step you were on.
