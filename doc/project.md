@@ -1,0 +1,124 @@
+# DeskPebble: Project
+
+English | [繁體中文](project.zh-TW.md)
+
+What DeskPebble is, the rules for working on it, and how it is built. For the current state of work, see [handoff.md](handoff.md). How agents start and wrap up a task is in CLAUDE.md.
+
+## Goal
+
+A small app that lives on the desktop and does only two things:
+
+- **Month calendar.** Click a date to add events. Dates with events show a dot; hovering a date shows its events.
+- **Sticky notes.** Colored paper, bold text and clickable links.
+
+Both can be dragged and resized, then locked in place. They sit above the desktop icons and below every normal window. The app runs all day, so **low resource use comes first**.
+
+Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no signing or notarization, no public release.
+
+## Scope of v1
+
+- Calendar: one month, weeks start on Sunday, week numbers on the left (the week that holds 1 January is week 1), today highlighted, previous and next month, click the title to go back to this month. One fixed dark look; opacity can be changed.
+- Events: title (required), time (optional), note (optional); several per day.
+- Hover popup: our own window, not the native tooltip; appears after about 0.3 s.
+- Notes: any number, one window each; no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave; asks before deleting.
+- Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area); start at login. No settings window.
+
+Not in v1: lunar calendar, public holidays, light/dark themes, sync, italics/underline/lists in notes.
+Candidates for v2: recurring events, reminders, `.ics` import and export.
+
+## Rules
+
+**Working with the user**
+- The user writes in Traditional Chinese. Reply in Traditional Chinese.
+- Plan before code: discuss, write the plan down, get the user's agreement, then implement.
+- Product decisions belong to the user. Record each agreed decision here and in the decision log of docs/implementation-plan.md.
+
+**Documents**
+- Every document has an English version (`name.md`) and a Traditional Chinese version (`name.zh-TW.md`) with the same content. Write the English one first, then the Chinese copy. AI agents read only the English version.
+- Documents written before 2026-12-15 are Chinese only: README.md, docs/guide/, docs/implementation-plan.md, docs/windows-build.md.
+
+**Git**
+- Commits, merge commits and pull requests: English title, Traditional Chinese body.
+- Nothing that goes into git (files, code comments, commit messages, PR text) may name a commercial product or another app. Describe DeskPebble in its own words, never "like X". Platform and toolchain names needed to build are fine (Windows, macOS, WebView2, Visual Studio Build Tools, Xcode Command Line Tools, font names). Check with `git grep -i` before each commit.
+- `main` is the default branch. Remote: `github.com/grtfou/deskpebble`.
+
+**Testing**
+- Manual tests use the real app windows on the desktop (`/Applications/DeskPebble.app`, or `src-tauri/target/release/bundle/macos/DeskPebble.app` after a build). Never test in the Claude app's browser pane: it opens the raw HTML files, where the scripts do not run.
+- Test with `--data-dir=<folder>` so the user's real data is not touched. The user's own copy in `/Applications` uses the real data.
+- Synthetic mouse events cannot reproduce input-rate bugs; only the user's real mouse can.
+- AI tools cannot drive native menus (the note right-click menu, the tray menu). Leave those checks to the user and list them in doc/handoff.md.
+- Windows builds happen on the user's Windows 10 PC, not by cross-compiling from the Mac.
+
+## Architecture
+
+Tauri 2 (Rust) + TypeScript + Vite. No frontend framework, because every window loads its own copy. App identifier: `com.deskpebble.desktop`.
+
+**Windows.** Each window is its own WebView process (about +8.5 MB each on macOS), so only the calendar and the notes stay open:
+
+| Window | Lifetime |
+|---|---|
+| `calendar` | always open |
+| `note-<id>` | always open, one per note |
+| `tooltip` (hover popup) | made on the first hover, then hidden and reused |
+| `editor` (event editor) | made when a date is clicked, destroyed when closed |
+
+A calendar or note window that closes by accident (not deleted, not quitting) is rebuilt after about 2 s.
+
+**Data flow.** Rust holds the only copy of the data (`state.rs`). Pages read and write it through Tauri commands (`src/shared/api.ts` → `commands.rs`) and never touch files. After a change, Rust emits an event so the affected windows redraw.
+
+**Data files.** In the app data folder (macOS `~/Library/Application Support/com.deskpebble.desktop/`, Windows `%APPDATA%\com.deskpebble.desktop\`): `events.json`, `notes.json`, `settings.json`, each with a `schemaVersion` and an upgrade path.
+- Writes go to `*.tmp`, are flushed to disk, then renamed over the file (on Windows the rename is retried for up to 0.2 s).
+- Before the first write after each launch, the file is copied to `*.bak`. A file that cannot be read is kept as `*.broken-<time>`, and the `.bak` is used.
+- Positions: `x`, `y` in physical pixels; `width`, `height` in logical pixels. Dates are local date strings, with no time zones.
+- A window whose title bar is off every screen (for example, an unplugged monitor) moves back to the main screen at launch and on "Show all".
+
+**Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, and the escapes `\*`, `\[`, `\]`, `\\`. The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
+
+**Desktop layer** (`src-tauri/src/desktop/`)
+- macOS (`macos.rs`): Accessory app (no Dock, no Cmd+Tab); window level just above the desktop icons; shown on every Space and not pushed away by Mission Control. Mouse events skip the input method unless text is being composed (this fixed multi-second selection lag with a 1000 Hz mouse and a third-party input method). An extra mouse-tracking area keeps hover working while the app is in the background. Transparent windows need `macOSPrivateApi`.
+- Windows (`win.rs`, **never compiled yet**): `WS_EX_TOOLWINDOW` (no taskbar, no Alt+Tab); owner set to the desktop window (Progman) so Win+D does not hide the windows, set again after Explorer restarts; a fallback that shows the windows again when the desktop comes to the front; WebView2 low-memory mode while a window is not focused.
+
+**Source layout**
+
+```
+src/                frontend, one folder per window: calendar/ note/ editor/ tooltip/
+src/shared/         api.ts (commands), dates.ts (month grid, week numbers),
+                    markdown.ts (note format), frame.ts (drag, resize, lock UI),
+                    errors.ts, theme.css
+src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input checks),
+                    state.rs (data in memory), store.rs (JSON files), commands.rs,
+                    window_manager.rs (calendar and note windows, positions, lock),
+                    popups.rs (event editor, hover popup), tray.rs,
+                    applog.rs (log file), desktop/ (mod.rs, macos.rs, win.rs)
+tests/              frontend unit tests (Node's built-in test runner)
+scripts/            measure-mem.sh + memreport.swift (macOS), measure-mem.ps1 (Windows)
+doc/                project.md, handoff.md (for AI agents), each with a .zh-TW.md copy
+docs/               plan, Windows build steps, beginner guides (Chinese only)
+.claude/            settings.json + hooks/check-docs.sh (Stop hook, see CLAUDE.md)
+```
+
+Plugins: single-instance, autostart, opener, dialog, plus Tauri's built-in tray icon. Window positions are kept in our own data files, not in a window-state plugin.
+
+**Errors.** Rust errors (`log_error!`) and page errors go to `deskpebble.log` (macOS `~/Library/Logs/com.deskpebble.desktop/`, Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`). The log starts over past 256 KB. Release builds have no console.
+
+**Resources.** Event-driven, no polling: the only timer is the day-change check, at most once an hour. No idle animations. No network resources (CSP `default-src 'self'`). Release builds are optimized for size.
+Targets on macOS, calendar + 5 notes, idle: memory ≤ 110 MB for all processes together, CPU ≈ 0% (≤ 0.1%), all windows shown within 2 s, no growth over 24 hours. Windows: record the numbers; act if memory is above 250 MB.
+
+**Diagnostic flags:** `--data-dir=<folder>`, `--spike-debug` (overlay with frame and event stats), `--spike-normal-level` (normal window level), `--spike-ime-mouse` (mouse events through the input method again), `--spike-normal-memory` (Windows: no WebView2 low-memory mode), `--spike-no-desktop-owner` (Windows: fallback only).
+
+## Commands
+
+```bash
+npm ci                                  # install frontend packages
+npm test                                # frontend tests
+cd src-tauri && cargo test && cd ..     # Rust tests
+npm run tauri build -- --bundles app    # macOS: DeskPebble.app
+npm run tauri build -- --bundles nsis   # Windows: installer
+scripts/measure-mem.sh deskpebble 60    # macOS: memory and CPU over 60 s
+```
+
+## Other documents (Traditional Chinese only)
+
+- docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase (appendices C–I).
+- docs/windows-build.md: steps to build, test and report on Windows 10.
+- docs/guide/: beginner guides (using.md, build-mac.md, build-windows.md).
