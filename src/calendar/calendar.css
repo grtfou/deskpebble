@@ -87,3 +87,24 @@
 .calendar td:hover span {
   outline: 1px solid rgba(255, 255, 255, 0.5);
 }
+
+/* A date with events: a small dot under the day number. */
+.calendar td.has-events span {
+  position: relative;
+}
+
+.calendar td.has-events span::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #ffc83d;
+}
+
+.calendar td.today.has-events span::after {
+  background: #fff;
+}

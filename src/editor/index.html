@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DeskPebble 事件</title>
+    <link rel="stylesheet" href="./editor.css" />
+  </head>
+  <body>
+    <h1 id="heading"></h1>
+    <ul id="list"></ul>
+    <p id="empty" class="empty">這天還沒有事件。</p>
+    <button type="button" id="new" class="link">＋ 新增事件</button>
+
+    <form id="form" autocomplete="off">
+      <h2 id="form-title">新增事件</h2>
+      <label>標題<input id="title" maxlength="200" /></label>
+      <label class="time">時間<input id="time" type="time" /><span class="hint">留空表示整天</span></label>
+      <label class="note">備註<textarea id="note" rows="4" maxlength="2000"></textarea></label>
+      <p id="error" class="error" role="alert"></p>
+      <div class="buttons">
+        <button type="button" id="delete" class="danger" hidden>刪除</button>
+        <span class="spacer"></span>
+        <button type="button" id="close">關閉</button>
+        <button type="button" id="save" class="primary">儲存</button>
+      </div>
+    </form>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

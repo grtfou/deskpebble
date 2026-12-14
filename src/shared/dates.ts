@@ -44,3 +44,21 @@ export function monthGrid(year: number, month: number, today: Date = new Date())
   }
   return cells;
 }
+
+/** `YYYY-MM-DD` as a local date. */
+export function fromIso(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** "12 月 14 日（日）" */
+export function dayHeading(d: Date): string {
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日（${WEEKDAYS[d.getDay()]}）`;
+}
+
+/** Milliseconds until the next check for a new day: just past midnight,
+ *  but never more than an hour, since timers can fire late after sleep. */
+export function msToDayCheck(now: Date): number {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return Math.min(midnight.getTime() - now.getTime() + 1000, 3_600_000);
+}

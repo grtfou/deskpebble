@@ -7,6 +7,36 @@ export interface Settings {
   noteOpacity: number;
 }
 
+/** Mirrors `model::Event`. */
+export interface EventItem {
+  id: string;
+  date: string;
+  time: string | null;
+  title: string;
+  note: string | null;
+}
+
+export interface EventInput {
+  id: string | null;
+  date: string;
+  time: string | null;
+  title: string;
+  note: string | null;
+}
+
+export interface CellRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface TooltipContent {
+  seq: number;
+  date: string;
+  events: EventItem[];
+}
+
 export interface NoteView {
   content: string;
   color: string;
@@ -19,4 +49,12 @@ export const api = {
   getNote: (id: string) => invoke<NoteView>("get_note", { id }),
   saveNoteContent: (id: string, content: string) => invoke<void>("save_note_content", { id, content }),
   showNoteMenu: (id: string) => invoke<void>("show_note_menu", { id }),
+  listEvents: (from: string, to: string) => invoke<EventItem[]>("list_events", { from, to }),
+  saveEvent: (event: EventInput) => invoke<EventItem>("save_event", { event }),
+  deleteEvent: (id: string) => invoke<void>("delete_event", { id }),
+  openEditor: (date: string) => invoke<void>("open_editor", { date }),
+  showTooltip: (date: string, cell: CellRect) => invoke<void>("show_tooltip", { date, cell }),
+  hideTooltip: () => invoke<void>("hide_tooltip"),
+  tooltipReady: () => invoke<TooltipContent | null>("tooltip_ready"),
+  placeTooltip: (seq: number, width: number, height: number) => invoke<void>("place_tooltip", { seq, width, height }),
 };

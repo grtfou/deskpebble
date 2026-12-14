@@ -37,3 +37,12 @@ test("month grid: leap February", () => {
   const grid = monthGrid(2024, 1, day("2024-01-01"));
   assert.equal(grid.filter((c) => c.inMonth).length, 29);
 });
+
+test("day headings and ISO dates", async () => {
+  const { dayHeading, fromIso, msToDayCheck } = await import("../src/shared/dates.ts");
+  assert.equal(dayHeading(fromIso("2026-12-14")), "12 月 14 日（一）");
+  assert.equal(dayHeading(fromIso("2026-12-13")), "12 月 13 日（日）");
+  // 23:59:30 → just past midnight; 10:00 → capped at one hour.
+  assert.equal(msToDayCheck(new Date(2026, 11, 14, 23, 59, 30)), 31_000);
+  assert.equal(msToDayCheck(new Date(2026, 11, 14, 10, 0, 0)), 3_600_000);
+});

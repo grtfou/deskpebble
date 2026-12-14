@@ -24,6 +24,8 @@ export default defineConfig({
       input: {
         calendar: resolve(root, "calendar/index.html"),
         note: resolve(root, "note/index.html"),
+        editor: resolve(root, "editor/index.html"),
+        tooltip: resolve(root, "tooltip/index.html"),
       },
     },
   },

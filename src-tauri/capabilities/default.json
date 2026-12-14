@@ -2,10 +2,16 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Permissions for DeskPebble's desktop windows",
-  "windows": ["calendar", "note-*"],
+  "windows": [
+    "calendar",
+    "note-*",
+    "editor",
+    "tooltip"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
-    "core:window:allow-start-resize-dragging"
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-close"
   ]
 }

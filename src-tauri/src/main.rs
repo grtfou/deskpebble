@@ -4,6 +4,7 @@
 mod commands;
 mod desktop;
 mod model;
+mod popups;
 mod state;
 mod store;
 mod tray;
@@ -29,6 +30,11 @@ fn main() {
             commands::set_note_color,
             commands::create_note,
             commands::show_note_menu,
+            commands::open_editor,
+            commands::show_tooltip,
+            commands::tooltip_ready,
+            commands::place_tooltip,
+            commands::hide_tooltip,
         ])
         .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()))
         .setup(|app| {
@@ -42,6 +48,7 @@ fn main() {
                 None => app.path().app_data_dir()?,
             };
             app.manage(state::AppState::load(&dir)?);
+            app.manage(popups::Tooltip::default());
 
             tray::init(app.handle())?;
             window_manager::restore_windows(app.handle())?;

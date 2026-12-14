@@ -1,0 +1,52 @@
+/* Laid out at its natural size (not limited by the window, which may still
+   have the previous popup's size), then the window is fitted to it. */
+.tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 260px;
+  box-sizing: border-box;
+  padding: 7px 10px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(30, 30, 30, 0.96);
+  color: #f2f2f2;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.tip-date {
+  font-weight: 600;
+  opacity: 0.75;
+  margin-bottom: 3px;
+}
+
+.ev + .ev {
+  margin-top: 4px;
+}
+
+.ev-title {
+  font-weight: 700;
+}
+
+.ev-time {
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.4em;
+}
+
+.ev-note {
+  opacity: 0.75;
+  font-size: 11px;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.more {
+  margin-top: 4px;
+  opacity: 0.6;
+  font-size: 11px;
+}

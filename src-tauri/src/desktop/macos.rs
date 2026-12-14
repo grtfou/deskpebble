@@ -3,8 +3,9 @@ use std::mem::transmute;
 use std::sync::Once;
 
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
-use objc2::{ffi, msg_send, sel, MainThreadMarker};
-use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+use objc2::{ffi, msg_send, sel, AnyThread, MainThreadMarker};
+use objc2_app_kit::{NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowCollectionBehavior};
+use objc2_foundation::NSRect;
 use tauri::WebviewWindow;
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -46,6 +47,8 @@ pub fn pin_to_desktop(window: &WebviewWindow) {
 thread_local! {
     /// Set while one of our mouse handlers runs, so `inputContext` answers nil.
     static SKIP_INPUT_METHOD: Cell<bool> = const { Cell::new(false) };
+    /// Time of the last mouse move passed on (see `track_mouse_in_background`).
+    static LAST_MOVE: Cell<f64> = const { Cell::new(-1.0) };
 }
 
 /// Stops WebKit from handing every mouse event in an editable page to the
@@ -83,6 +86,39 @@ pub fn route_mouse_past_input_method(window: &WebviewWindow) {
     });
 }
 
+/// Hover while DeskPebble is in the background.
+///
+/// WebKit tracks the mouse in a window that is not the key window only
+/// while the system shows classic scroll bars (a mouse is connected). With
+/// overlay scroll bars (trackpad only) hover stops as soon as the window
+/// is not key, and DeskPebble's windows almost never are. This adds a
+/// tracking area that is always active. When both report the same move,
+/// `mouse_event` passes it on once.
+pub fn track_mouse_in_background(window: &WebviewWindow) {
+    let _ = window.with_webview(|webview| {
+        let view = webview.inner() as *const NSView;
+        if view.is_null() {
+            return;
+        }
+        // SAFETY: `view` is the live WKWebView of this window (an NSView),
+        // and `with_webview` runs this on the main thread.
+        unsafe {
+            let view = &*view;
+            let area = NSTrackingArea::initWithRect_options_owner_userInfo(
+                NSTrackingArea::alloc(),
+                NSRect::ZERO,
+                NSTrackingAreaOptions::MouseEnteredAndExited
+                    | NSTrackingAreaOptions::MouseMoved
+                    | NSTrackingAreaOptions::ActiveAlways
+                    | NSTrackingAreaOptions::InVisibleRect,
+                Some(view),
+                None,
+            );
+            view.addTrackingArea(&area);
+        }
+    });
+}
+
 /// The WKWebView implementation of `cmd`, which our added methods override.
 unsafe fn web_view_imp(cmd: Sel) -> Option<Imp> {
     let method = AnyClass::get(c"WKWebView")?.instance_method(cmd)?;
@@ -108,6 +144,13 @@ unsafe extern "C-unwind" fn mouse_event(this: &AnyObject, cmd: Sel, event: *mut 
         return;
     };
     let imp: unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) = unsafe { transmute(imp) };
+    // The same move from WebKit's tracking area and ours: pass it on once.
+    if cmd == sel!(mouseMoved:) && !event.is_null() {
+        let time: f64 = unsafe { msg_send![event, timestamp] };
+        if LAST_MOVE.replace(time) == time {
+            return;
+        }
+    }
     // While composing, clicks must still reach the input method (to commit).
     let composing: bool = unsafe { msg_send![this, hasMarkedText] };
     SKIP_INPUT_METHOD.set(!composing);

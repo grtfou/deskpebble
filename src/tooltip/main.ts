@@ -1,0 +1,52 @@
+import "../shared/errors";
+import { listen } from "@tauri-apps/api/event";
+import { api, type TooltipContent } from "../shared/api";
+import { dayHeading, fromIso } from "../shared/dates";
+
+const box = document.getElementById("box")!;
+const date = document.getElementById("date")!;
+const list = document.getElementById("list")!;
+
+/** At most this many events; the rest are counted. */
+const MAX_EVENTS = 6;
+
+function show(content: TooltipContent): void {
+  date.textContent = dayHeading(fromIso(content.date));
+  const rows = content.events.slice(0, MAX_EVENTS).map((e) => {
+    const row = document.createElement("div");
+    row.className = "ev";
+    const title = document.createElement("div");
+    title.className = "ev-title";
+    if (e.time) {
+      const time = document.createElement("span");
+      time.className = "ev-time";
+      time.textContent = e.time;
+      title.append(time);
+    }
+    title.append(e.title);
+    row.append(title);
+    if (e.note) {
+      const note = document.createElement("div");
+      note.className = "ev-note";
+      note.textContent = e.note;
+      row.append(note);
+    }
+    return row;
+  });
+  const hidden = content.events.length - MAX_EVENTS;
+  if (hidden > 0) {
+    const more = document.createElement("div");
+    more.className = "more";
+    more.textContent = `還有 ${hidden} 項…`;
+    rows.push(more);
+  }
+  list.replaceChildren(...rows);
+  // Measured right away: a hidden window gets no animation frames.
+  const r = box.getBoundingClientRect();
+  void api.placeTooltip(content.seq, Math.ceil(r.width), Math.ceil(r.height));
+}
+
+void listen<TooltipContent>("tooltip-show", (e) => show(e.payload));
+void api.tooltipReady().then((content) => {
+  if (content) show(content);
+});

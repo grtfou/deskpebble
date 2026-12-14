@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::model::{self, Event, EventInput, Settings};
 use crate::state::AppState;
-use crate::window_manager;
+use crate::{popups, window_manager};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -89,6 +89,36 @@ pub fn save_event(app: AppHandle, state: State<AppState>, event: EventInput) -> 
 pub fn delete_event(app: AppHandle, state: State<AppState>, id: String) {
     state.update(&state.events, |file| file.events.retain(|e| e.id != id));
     let _ = app.emit("events-changed", ());
+}
+
+/// `async`: the first call builds the editor window (see `create_note`).
+#[tauri::command]
+pub async fn open_editor(app: AppHandle, date: String) -> Result<()> {
+    if !model::is_date(&date) {
+        return Err(format!("日期格式不正確：{date}"));
+    }
+    popups::open_editor(&app, &date).map_err(|e| e.to_string())
+}
+
+/// `async`: the first call builds the popup window.
+#[tauri::command]
+pub async fn show_tooltip(app: AppHandle, date: String, cell: popups::CellRect) -> Result<()> {
+    popups::show_tooltip(&app, &date, cell).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn tooltip_ready(app: AppHandle) -> Option<popups::TooltipContent> {
+    popups::tooltip_ready(&app)
+}
+
+#[tauri::command]
+pub fn place_tooltip(app: AppHandle, seq: u64, width: f64, height: f64) -> Result<()> {
+    popups::place_tooltip(&app, seq, width, height).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn hide_tooltip(app: AppHandle) {
+    popups::hide_tooltip(&app);
 }
 
 // ---------------------------------------------------------------- notes

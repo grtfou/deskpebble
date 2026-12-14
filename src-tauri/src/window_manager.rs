@@ -96,6 +96,15 @@ pub fn set_locked(app: &AppHandle, locked: bool) {
     crate::tray::show_locked(app, locked);
 }
 
+/// Background opacity of the calendar (0.5 to 1.0).
+pub fn set_calendar_opacity(app: &AppHandle, opacity: f64) {
+    let opacity = opacity.clamp(0.5, 1.0);
+    let state = app.state::<AppState>();
+    state.update(&state.settings, |s| s.calendar.opacity = opacity);
+    let _ = app.emit_to(CALENDAR, "calendar-opacity", opacity);
+    crate::tray::show_calendar_opacity(app, opacity);
+}
+
 /// A borderless, transparent window pinned to the desktop layer.
 /// It is built hidden, placed and pinned, then shown, so it never flashes
 /// above other windows or in the wrong place.
@@ -136,6 +145,7 @@ fn create_desk_window(
     if !has_flag("--spike-normal-level") {
         crate::desktop::pin_to_desktop(&window);
     }
+    crate::desktop::track_mouse_in_background(&window);
 
     let saver = app.state::<GeometrySaver>().sender();
     let name = label.to_string();
