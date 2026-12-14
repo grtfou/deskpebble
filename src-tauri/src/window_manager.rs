@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::applog::log_error;
 use crate::model::{self, Geometry, Note, MIN_WINDOW_SIZE, NOTE_SIZE};
 use crate::state::AppState;
 use crate::tray::Opacity;
@@ -21,6 +22,11 @@ pub fn note_label(id: &str) -> String {
 
 fn note_id(label: &str) -> Option<&str> {
     label.strip_prefix("note-")
+}
+
+/// The calendar or a note (not the editor or the hover popup).
+fn is_desk_window(label: &str) -> bool {
+    label == CALENDAR || note_id(label).is_some()
 }
 
 /// Opens the calendar and every saved note, moving any window that ended
@@ -108,7 +114,7 @@ fn rebuild_later(app: &AppHandle, label: String) {
                 let _ = window.hide();
             }
             Ok(_) => {}
-            Err(err) => eprintln!("DeskPebble: cannot rebuild {label}: {err}"),
+            Err(err) => log_error!("cannot rebuild {label}: {err}"),
         }
     });
 }
@@ -133,7 +139,7 @@ pub fn set_hidden(app: &AppHandle, hidden: bool) {
         }
     }
     for (label, window) in app.webview_windows() {
-        if label == CALENDAR || note_id(&label).is_some() {
+        if is_desk_window(&label) {
             let _ = if hidden { window.hide() } else { window.show() };
         }
     }
@@ -180,8 +186,11 @@ pub fn delete_note(app: &AppHandle, id: &str) {
 pub fn set_locked(app: &AppHandle, locked: bool) {
     let state = app.state::<AppState>();
     state.update(&state.settings, |s| s.locked = locked);
-    for window in app.webview_windows().values() {
-        let _ = window.set_resizable(!locked);
+    // Only desk windows: the editor and the popup never resize.
+    for (label, window) in app.webview_windows() {
+        if is_desk_window(&label) {
+            let _ = window.set_resizable(!locked);
+        }
     }
     let _ = app.emit("lock-changed", locked);
     crate::tray::show_locked(app, locked);

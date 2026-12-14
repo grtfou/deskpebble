@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use tauri_plugin_autostart::ManagerExt;
 
+use crate::applog::log_error;
 use crate::state::AppState;
 use crate::window_manager;
 
@@ -101,7 +102,7 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
             // Off the event loop: building a window waits for the main thread.
             std::thread::spawn(move || {
                 if let Err(err) = window_manager::create_note(&app) {
-                    eprintln!("DeskPebble: cannot create a note: {err}");
+                    log_error!("cannot create a note: {err}");
                 }
             });
         }
@@ -143,7 +144,7 @@ fn toggle_autostart(app: &AppHandle) {
     let launcher = app.autolaunch();
     let on = launcher.is_enabled().unwrap_or(false);
     if let Err(err) = if on { launcher.disable() } else { launcher.enable() } {
-        eprintln!("DeskPebble: cannot change start at login: {err}");
+        log_error!("cannot change start at login: {err}");
     }
     if let Some(menu) = app.try_state::<TrayMenu>() {
         let _ = menu.autostart.set_checked(launcher.is_enabled().unwrap_or(false));

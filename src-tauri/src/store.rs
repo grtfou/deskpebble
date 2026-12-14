@@ -2,7 +2,8 @@
 //!
 //! - Writes go to `<file>.tmp`, are flushed to disk, then renamed over the
 //!   file, so a crash never leaves a half-written file.
-//! - Before the first write of each run, the file is copied to `<file>.bak`.
+//! - Before the first write of each run, the file is copied to `<file>.bak`
+//!   (if that fails, the write still happens: the data matters more).
 //! - A file that cannot be read is renamed to `<file>.broken-<time>` (never
 //!   deleted) and the `.bak` copy is used instead.
 //! - Every file carries `schemaVersion`; older files are upgraded one
@@ -13,10 +14,13 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::applog::log_error;
 
 /// A data file with a fixed name and format version.
 pub trait Document: Serialize + DeserializeOwned + Default {
@@ -64,19 +68,19 @@ impl Store {
         match read::<T>(&main) {
             Ok(Some(doc)) => return (doc, Loaded::File),
             Ok(None) => return (T::default(), Loaded::New),
-            Err(err) => eprintln!("DeskPebble: cannot read {}: {err}", main.display()),
+            Err(err) => log_error!("cannot read {}: {err}", main.display()),
         }
 
         let broken = self.path(T::FILE, &format!(".broken-{}", crate::model::now_compact()));
         if let Err(err) = fs::rename(&main, &broken) {
-            eprintln!("DeskPebble: cannot keep {}: {err}", main.display());
+            log_error!("cannot keep {}: {err}", main.display());
         }
         match read::<T>(&self.path(T::FILE, ".bak")) {
             Ok(Some(doc)) => {
                 // Put the recovered data back in place right away, so the
                 // next run reads it even if nothing changes in this one.
                 if let Err(err) = self.write(T::FILE, &doc) {
-                    eprintln!("DeskPebble: cannot restore {}: {err}", main.display());
+                    log_error!("cannot restore {}: {err}", main.display());
                 }
                 (doc, Loaded::FromBackup { broken })
             }
@@ -90,7 +94,9 @@ impl Store {
             let mut backed_up = self.backed_up.lock().unwrap();
             if !backed_up.contains(T::FILE) {
                 if main.exists() {
-                    fs::copy(&main, self.path(T::FILE, ".bak"))?;
+                    if let Err(err) = fs::copy(&main, self.path(T::FILE, ".bak")) {
+                        log_error!("cannot back up {}: {err}", main.display());
+                    }
                 }
                 backed_up.insert(T::FILE);
             }
@@ -114,13 +120,28 @@ impl Store {
         out.write_all(&bytes)?;
         out.sync_all()?;
         drop(out);
-        fs::rename(&tmp, self.path(file, ""))?;
+        rename_retrying(&tmp, &self.path(file, ""))?;
         // Make the rename itself durable (Unix; Windows cannot open folders).
         #[cfg(unix)]
         if let Ok(dir) = File::open(&self.dir) {
             let _ = dir.sync_all();
         }
         Ok(())
+    }
+}
+
+/// `fs::rename`, tried again for up to 0.2 s: on Windows a virus scanner or
+/// the search indexer may hold the file open for a moment.
+fn rename_retrying(from: &Path, to: &Path) -> io::Result<()> {
+    let mut retries = 4;
+    loop {
+        match fs::rename(from, to) {
+            Err(_) if retries > 0 => {
+                retries -= 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
     }
 }
 
@@ -241,6 +262,18 @@ mod tests {
         store.save(&doc(&["run2-b"])).unwrap();
         let bak = fs::read_to_string(dir.join("doc.json.bak")).unwrap();
         assert!(bak.contains("run1"), "the backup holds the file as it was at startup: {bak}");
+    }
+
+    #[test]
+    fn a_failed_backup_does_not_stop_saving() {
+        let dir = temp_dir();
+        Store::open(&dir).unwrap().save(&doc(&["run1"])).unwrap();
+        // Something in the way of the backup copy.
+        fs::create_dir(dir.join("doc.json.bak")).unwrap();
+
+        let store = Store::open(&dir).unwrap();
+        store.save(&doc(&["run2"])).unwrap();
+        assert_eq!(store.load::<Doc>().0, doc(&["run2"]));
     }
 
     #[test]

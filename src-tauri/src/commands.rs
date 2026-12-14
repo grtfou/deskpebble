@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
+use crate::applog::{self, log_error};
 use crate::model::{self, Event, EventInput, Settings};
 use crate::state::AppState;
 use crate::{popups, window_manager};
@@ -20,19 +21,10 @@ pub fn set_locked(app: AppHandle, locked: bool) {
     window_manager::set_locked(&app, locked);
 }
 
-/// Page errors (see `src/shared/errors.ts`) go to a small log file.
+/// Page errors (see `src/shared/errors.ts`) go to the log file.
 #[tauri::command]
-pub fn report_error(app: AppHandle, window: WebviewWindow, message: String) {
-    use std::io::Write;
-    let Ok(dir) = app.path().app_log_dir() else { return };
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join("deskpebble.log");
-    // Start over past 256 KB, so the log never grows without bound.
-    let append = std::fs::metadata(&path).map(|m| m.len() < 256 * 1024).unwrap_or(false);
-    let file = std::fs::OpenOptions::new().create(true).write(true).append(append).truncate(!append).open(&path);
-    if let Ok(mut file) = file {
-        let _ = writeln!(file, "{} [{}] {}", model::now_iso(), window.label(), message);
-    }
+pub fn report_error(window: WebviewWindow, message: String) {
+    applog::write(window.label(), &message);
 }
 
 // ---------------------------------------------------------------- events
@@ -238,7 +230,7 @@ pub fn on_note_menu(app: &AppHandle, id: &str) {
     }
     if let Some((note_id, color)) = id.strip_prefix("note:color:").and_then(|rest| rest.split_once(':')) {
         if let Err(err) = set_note_color(app, note_id, color) {
-            eprintln!("DeskPebble: {err}");
+            log_error!("{err}");
         }
         return;
     }
@@ -246,7 +238,7 @@ pub fn on_note_menu(app: &AppHandle, id: &str) {
         let app = app.clone();
         std::thread::spawn(move || {
             if let Err(err) = window_manager::create_note(&app) {
-                eprintln!("DeskPebble: cannot create a note: {err}");
+                log_error!("cannot create a note: {err}");
             }
         });
     } else if let Some(note_id) = id.strip_prefix("note:delete:") {

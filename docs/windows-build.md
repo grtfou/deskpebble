@@ -77,7 +77,7 @@ npm run tauri build -- --bundles nsis
 | 內容 | 位置 |
 |---|---|
 | 資料檔（事件、便條、設定） | `%APPDATA%\com.deskpebble.desktop\` |
-| 錯誤紀錄 | `%LOCALAPPDATA%\com.deskpebble.desktop\logs\deskpebble.log` |
+| 錯誤紀錄（網頁和程式本身的錯誤） | `%LOCALAPPDATA%\com.deskpebble.desktop\logs\deskpebble.log` |
 | 開機啟動 | 登錄檔 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` 裡的 DeskPebble |
 
 ## 6. 回報
@@ -89,7 +89,7 @@ npm run tauri build -- --bundles nsis
    - 按 Win+D 和工作列最右邊的「顯示桌面」之後，日曆和便條還在不在；
    - 工作列和 Alt+Tab 裡有沒有出現 DeskPebble 的視窗；
    - 縮放比例 100%／125%／150% 時，位置和大小是否正確；
-   - 重新啟動「Windows 檔案總管」（工作管理員 → Windows 檔案總管 → 重新啟動）後，約 2 秒內日曆和便條會不會自己回來；
+   - 重新啟動「Windows 檔案總管」（工作管理員 → Windows 檔案總管 → 重新啟動）後，日曆和便條是否還在（如果消失了，約 2 秒內會自己回來）；接著再按一次 Win+D，視窗是否還在；
    - 如果 Win+D 有問題，或檔案總管卡住時 DeskPebble 也跟著卡住，改用 `--spike-no-desktop-owner` 再試一次，比較兩種做法。
 3. `measure-mem.ps1` 的輸出（有加和沒加 `--spike-normal-memory` 各一次）。
 4. 錯誤紀錄檔的內容（如果有的話）。

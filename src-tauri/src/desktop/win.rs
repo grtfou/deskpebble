@@ -4,7 +4,8 @@
 //!   (`skip_taskbar` alone still leaves them in Alt+Tab).
 //! - Owned by the desktop window (Progman), so Win+D and "Show desktop"
 //!   leave them alone. Backup: when the desktop comes to the front, any
-//!   desk window that was minimized or hidden anyway is shown again.
+//!   desk window that was minimized or hidden anyway is shown again, and
+//!   any that lost its owner (Explorer restarted) is given the new one.
 //! - `always_on_bottom` (set when the window is built) keeps them below
 //!   every normal window.
 //! - WebView2 memory: a desk window that is not in use asks WebView2 for
@@ -13,7 +14,7 @@
 //! This file is only compiled on Windows, so it can only be built and
 //! tested on the Win10 machine.
 
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use tauri::WebviewWindow;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -32,6 +33,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
 /// The desk windows, as plain numbers (an HWND cannot cross threads).
 static DESK: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
+/// `--spike-no-desktop-owner`: no owner, to compare. An owner in another
+/// process (Explorer) ties the two programs' input together; when Explorer
+/// restarts, its new desktop window must own ours again (`on_foreground`),
+/// and if ours were closed along with the old one they are rebuilt
+/// (`window_manager::rebuild_later`).
+static USE_OWNER: LazyLock<bool> =
+    LazyLock::new(|| !crate::window_manager::has_flag("--spike-no-desktop-owner"));
+
+/// Explorer's desktop window, if Explorer is running.
+unsafe fn desktop_window() -> Option<HWND> {
+    unsafe { FindWindowW(w!("Progman"), PCWSTR::null()) }.ok().filter(|h| !h.is_invalid())
+}
+
 /// Puts a calendar or note window on the desktop (see the file comment).
 /// Runs on the main thread, before the window is first shown.
 pub fn pin_to_desktop(window: &WebviewWindow) {
@@ -39,22 +53,16 @@ pub fn pin_to_desktop(window: &WebviewWindow) {
         return;
     };
     let raw = hwnd.0 as isize;
-    // `--spike-no-desktop-owner`: skip the owner, to compare. An owner in
-    // another process (Explorer) ties the two programs' input together,
-    // and when Explorer restarts it takes our windows along (they are then
-    // rebuilt, see `window_manager::rebuild_later`).
-    let use_owner = !crate::window_manager::has_flag("--spike-no-desktop-owner");
     let _ = window.run_on_main_thread(move || {
         let hwnd = HWND(raw as _);
         // SAFETY: `hwnd` is the live window Tauri just built, and this
         // runs on the thread that owns it.
         unsafe {
             set_tool_window(hwnd);
-            if !use_owner {
-                // Win+D is then handled by `watch_show_desktop` alone.
-            } else if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
-                if !progman.is_invalid() {
-                    SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman.0 as isize);
+            // Without an owner, Win+D is handled by `on_foreground` alone.
+            if *USE_OWNER {
+                if let Some(desktop) = desktop_window() {
+                    SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop.0 as isize);
                 }
             }
             let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -133,11 +141,19 @@ unsafe extern "system" fn on_foreground(
         return;
     }
     let mut desk = DESK.lock().unwrap();
-    // SAFETY: handles are only checked or shown; closed ones are dropped.
+    // SAFETY: handles are only checked, re-owned or shown; closed ones are
+    // dropped first.
     unsafe {
         desk.retain(|&raw| IsWindow(Some(HWND(raw as _))).as_bool());
+        let owner = if *USE_OWNER { desktop_window() } else { None };
         for &raw in desk.iter() {
             let hwnd = HWND(raw as _);
+            // After Explorer restarts, the desktop window is a new one.
+            if let Some(owner) = owner {
+                if GetWindowLongPtrW(hwnd, GWLP_HWNDPARENT) != owner.0 as isize {
+                    SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner.0 as isize);
+                }
+            }
             if IsIconic(hwnd).as_bool() || !IsWindowVisible(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }

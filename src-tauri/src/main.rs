@@ -1,6 +1,7 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod applog;
 mod commands;
 mod desktop;
 mod model;
@@ -48,6 +49,11 @@ fn main() {
             // No Dock icon and no Cmd+Tab entry: the app lives in the menu bar.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            // First, so problems loading the data are logged.
+            if let Ok(dir) = app.path().app_log_dir() {
+                applog::init(dir);
+            }
 
             // `--data-dir=PATH` uses another folder, for tests.
             let dir = match std::env::args().find_map(|a| a.strip_prefix("--data-dir=").map(Into::into)) {

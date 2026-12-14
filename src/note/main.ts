@@ -39,10 +39,11 @@ let pasting = false;
 
 body.addEventListener("input", (e) => {
   const ie = e as InputEvent;
-  // A URL becomes a link once something follows it (a space, a new line),
-  // or when the note loses focus.
+  // A typed URL becomes a link once something follows it (a space, a new
+  // line), or when the note loses focus. A pasted one becomes a link at
+  // once, even when it ends right at the caret.
   const ended = ie.inputType === "insertParagraph" || ie.inputType === "insertLineBreak" || /\s/.test(ie.data ?? "");
-  if (!ie.isComposing && (pasting || ended)) linkify(true);
+  if (!ie.isComposing && (pasting || ended)) linkify(!pasting);
   scheduleSave();
 });
 body.addEventListener("blur", () => {
@@ -208,11 +209,14 @@ function escapeHtml(s: string): string {
 
 // ---- shortcuts
 
-// Cmd+B / Cmd+K on macOS, Ctrl+B / Ctrl+K on Windows. Match the physical
-// key (e.code) so they work whatever input method or layout is active.
+// Cmd+B / Cmd+K on macOS, Ctrl+B / Ctrl+K on Windows. On macOS Ctrl+B and
+// Ctrl+K stay the system's text keys (back one character, delete to the end
+// of the line). Match the physical key (e.code) so they work whatever input
+// method or layout is active.
+const isMac = navigator.userAgent.includes("Mac");
 body.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
-  const mod = e.metaKey || e.ctrlKey;
+  const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (!mod || e.shiftKey || e.altKey) return;
   if (e.code === "KeyB" || e.key.toLowerCase() === "b") {
     e.preventDefault();

@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
+use crate::applog::log_error;
 use crate::model::{EventsFile, NotesFile, Settings};
 use crate::store::{Document, Loaded, Store};
 
@@ -28,7 +29,7 @@ impl AppState {
         let mut guard = data.lock().unwrap();
         let result = change(&mut guard);
         if let Err(err) = self.store.save(&*guard) {
-            eprintln!("DeskPebble: cannot save {}: {err}", T::FILE);
+            log_error!("cannot save {}: {err}", T::FILE);
         }
         result
     }
@@ -38,13 +39,13 @@ fn load_logged<T: Document>(store: &Store) -> T {
     let (doc, how) = store.load::<T>();
     match how {
         Loaded::File | Loaded::New => {}
-        Loaded::FromBackup { broken } => eprintln!(
-            "DeskPebble: {} was unreadable and was restored from its backup; the bad copy is {}",
+        Loaded::FromBackup { broken } => log_error!(
+            "{} was unreadable and was restored from its backup; the bad copy is {}",
             T::FILE,
             broken.display()
         ),
-        Loaded::Reset { broken } => eprintln!(
-            "DeskPebble: {} and its backup were unreadable; starting empty. The bad copy is {}",
+        Loaded::Reset { broken } => log_error!(
+            "{} and its backup were unreadable; starting empty. The bad copy is {}",
             T::FILE,
             broken.display()
         ),
