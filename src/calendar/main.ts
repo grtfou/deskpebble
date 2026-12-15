@@ -133,6 +133,9 @@ grid.addEventListener("mouseleave", () => {
 
 panel.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  // Forget the hovered date too, so the popup can come back once the menu
+  // closes and the mouse moves.
+  hovered = null;
   hideTip();
   void api.showCalendarMenu();
 });

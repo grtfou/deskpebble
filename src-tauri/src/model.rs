@@ -35,7 +35,8 @@ pub struct Event {
     pub title: String,
     pub note: Option<String>,
     /// One of `EVENT_CATEGORIES`, or none. An id this version does not know
-    /// (from a hand-edited file) is kept, and shown as no category.
+    /// (from a hand-edited file) is kept when the file is read and shown as
+    /// no category; saving the event from the editor clears it.
     #[serde(default)]
     pub category: Option<String>,
     pub created_at: String,

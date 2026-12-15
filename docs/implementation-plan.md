@@ -182,7 +182,7 @@ Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
 ```
 - `date` is a local date string, with no time zone conversion.
 - `time`, `note` and `category` can be `null`.
-- `category` is one of `important`, `holiday`, `travel`, `fun`, `party`, `medical`, `business`, `work`, `todo`, `shopping`, `personal` (`EVENT_CATEGORIES` in `model.rs`; names, colors and icons in `src/shared/categories.ts`). Saving checks it; an unknown id already in the file is kept and shown as no category.
+- `category` is one of `important`, `holiday`, `travel`, `fun`, `party`, `medical`, `business`, `work`, `todo`, `shopping`, `personal` (`EVENT_CATEGORIES` in `model.rs`; names, colors and icons in `src/shared/categories.ts`). Saving checks it. An unknown id already in the file is kept when the file is read and shown as no category; saving that event from the editor clears it.
 - Version 2 added `category`. A version 1 file is upgraded when it is read (each event gets `"category": null`) and written as version 2 on the next save; the `.bak` of that launch still holds version 1. An older DeskPebble refuses a version 2 file: it keeps the file as `.broken-<time>` and uses the backup, so don't go back to an older build with real data.
 
 `notes.json`

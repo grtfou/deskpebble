@@ -180,7 +180,7 @@ deskpebble/
 ```
 - `date` 是本地日期字串，不做時區換算。
 - `time`、`note` 和 `category` 可以是 `null`。
-- `category` 是 `important`、`holiday`、`travel`、`fun`、`party`、`medical`、`business`、`work`、`todo`、`shopping`、`personal` 其中之一（`model.rs` 的 `EVENT_CATEGORIES`；名稱、顏色、圖示在 `src/shared/categories.ts`）。存檔時會檢查；檔案裡已經有的不認識的代號會保留，顯示成沒有類別。
+- `category` 是 `important`、`holiday`、`travel`、`fun`、`party`、`medical`、`business`、`work`、`todo`、`shopping`、`personal` 其中之一（`model.rs` 的 `EVENT_CATEGORIES`；名稱、顏色、圖示在 `src/shared/categories.ts`）。存檔時會檢查。檔案裡已經有的不認識的代號，讀檔時會保留，顯示成沒有類別；在編輯視窗儲存那個事件時會被清掉。
 - 第 2 版加入 `category`。讀到第 1 版的檔案時會先升級（每個事件補上 `"category": null`），下次存檔寫成第 2 版；那次啟動的 `.bak` 仍是第 1 版。舊版 DeskPebble 不接受第 2 版的檔案：會把它另存成 `.broken-<時間>`，改用備份，所以用真實資料時不要換回舊版。
 
 `notes.json`
