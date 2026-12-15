@@ -61,6 +61,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Categories on the calendar | The day number stays. The badge of the day's first category (in the order above) sits in the cell's top-right corner, with "+" under it when the day has more categories. A day whose events have no category keeps the dot | You chose this (option B) |
 | Calendar right-click menu | The same menu as the tray icon's, with every item. It replaces the WebView's own menu; its "Reload" is not kept, since reloading the calendar page brings nothing new (the data is on the Rust side and the page redraws itself) | You chose this |
 | Where a new note appears | Beside the calendar, on the calendar's screen: right of it, else left, below, above. If a note is already there, the new one moves 30 px down and away from the calendar | You asked for this; the order and the 30 px step are defaults |
+| Calendar default size | 190 × 180, the size you use every day (was about 260 × 250; changed 2026-12-16) | You decided |
 | Lunar calendar / public holidays | Not done | You confirmed |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
@@ -202,7 +203,7 @@ Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
 {
   "schemaVersion": 1,
   "locked": false,
-  "calendar": { "x": 40, "y": 60, "width": 260, "height": 250, "opacity": 0.8 },
+  "calendar": { "x": 40, "y": 60, "width": 190, "height": 180, "opacity": 0.8 },
   "noteOpacity": 1.0
 }
 ```
@@ -322,7 +323,7 @@ Only these:
 │ 28 29  30  31   1   2   3 │   dates from the previous and next month are lighter
 └──────────────────────────┘
 ```
-- Default size about 260 × 250. Resizable; the font size scales with the window width.
+- Default size 190 × 180 (until 2026-12-16 about 260 × 250). Resizable; the font size scales with the window width.
 - The Sunday column's text is reddish; today has a solid circle in the accent color.
 - Dates from the previous and next month are lighter; clicking them also edits that day's events.
 - **Right-click** (phase 6): the same menu as the tray icon's (5.5), instead of the WebView's own menu.
@@ -742,6 +743,30 @@ Diagnostic launch flags:
 - The Mac manual checklist in appendix A (items already confirmed in phases 0–3 can be gone through quickly);
 - the menu bar: "Hide all / Show all", "Start at login" (after checking it, restart or log out and back in to confirm it starts automatically);
 - 24 hours of running: run `scripts/measure-mem.sh` again the next day; memory shouldn't have grown noticeably.
+
+### Later checks (2026-12-15)
+- The menu items themselves (new note, lock position, hide all / show all, both opacity submenus, start at login, quit) work: you confirmed them through the calendar's right-click menu, which is built by the same code as the menu bar menu and runs the same handlers (phase 6). Still open: that DeskPebble really starts after logging in again.
+- 24-hour run, started with the phase 6 build in `/Applications` and your real data (calendar, no notes), at 18:42; measured at 18:43 with `scripts/measure-mem.sh deskpebble 60`:
+
+| Item | Start (2026-12-15 18:43) | After 24 hours |
+|---|---|---|
+| Memory (4 processes together) | 47.3 MB (main program 20.7, GPU 11.7, WebContent 12.1, Networking 2.8) | — |
+| CPU (60-second average) | 0.01% | — |
+
+  This run ended early: you restarted DeskPebble on 2026-12-16 at 05:31 (no error in the log, no crash report). It starts again after the note checks below.
+
+### Note checks (2026-12-16, your real data, a test note)
+- Passed: Bold from the right-click menu and ⌘B; typed URLs become links; "Remove link"; clicking a link opens the browser; "Paper color" (the current one checked); ⌘C/V/X/Z/A; pasting from a web page gives plain text; text typed just before "結束 DeskPebble" (Quit) is there after reopening. Saved content: `**粗體**`, bare URLs, the last typed line.
+- Bug found and fixed: in the link box (from "Set link…" or ⌘K), Enter worked but clicking "確定" (OK) did nothing. In WebKit a clicked button does not take the focus, so the address field's focusout saw no new target and closed the box before the click arrived. Now a click in the box outside the field keeps the focus in the field (`src/note/main.ts`).
+- With the fixed build: clicking "確定" makes the selected text a link, and "取消" closes the box without changes; "Delete note…" (Cancel keeps the note, confirming removes it); with "開機時啟動" (Start at login) checked, DeskPebble starts by itself after logging out and back in. All pass.
+
+### 24-hour run (from 2026-12-16)
+DeskPebble started at login at 05:46 (the build with the link box fix), with your real data: the calendar, no notes, no events. Measured with `scripts/measure-mem.sh deskpebble 60`, without restarting in between:
+
+| Item | Start (2026-12-16 05:49) | After 24 hours |
+|---|---|---|
+| Memory (4 processes together) | 52.7 MB (main program 27.0, GPU 10.7, WebContent 12.1, Networking 2.8) | |
+| CPU (60-second average) | 0.00% | |
 
 ## Appendix H: phase 5 results
 

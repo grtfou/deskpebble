@@ -185,6 +185,13 @@ linkUrl.addEventListener("keydown", (e) => {
     closeLinkBox(true);
   }
 });
+// A click in the box outside the address field ("確定", "取消", the gaps)
+// keeps the focus in the field. In WebKit a clicked button does not take the
+// focus, so the focusout below would see no new target and close the box
+// before the click arrives: "確定" did nothing.
+linkBox.addEventListener("mousedown", (e) => {
+  if (e.target !== linkUrl) e.preventDefault();
+});
 // Clicking back into the note closes the box without changes.
 linkBox.addEventListener("focusout", (e) => {
   if (!linkBox.contains(e.relatedTarget as Node | null)) closeLinkBox(false);

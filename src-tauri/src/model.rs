@@ -204,9 +204,11 @@ pub struct Geometry {
     pub height: f64,
 }
 
+/// The calendar's place and size on the first launch. 190 × 180 is the size
+/// the user chose for daily use (was 260 × 250).
 impl Default for Geometry {
     fn default() -> Self {
-        Self { x: 40, y: 60, width: 260.0, height: 250.0 }
+        Self { x: 40, y: 60, width: 190.0, height: 180.0 }
     }
 }
 
@@ -395,6 +397,13 @@ mod tests {
         assert!(s.locked);
         assert_eq!(s.calendar, CalendarSettings::default());
         assert_eq!(s.note_opacity, 1.0);
+    }
+
+    #[test]
+    fn default_calendar_size_is_the_chosen_one_and_not_below_the_minimum() {
+        let g = Geometry::default();
+        assert_eq!((g.width, g.height), (190.0, 180.0));
+        assert!(g.width >= MIN_WINDOW_SIZE.0 && g.height >= MIN_WINDOW_SIZE.1);
     }
 
     #[test]
