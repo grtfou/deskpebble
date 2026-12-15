@@ -20,11 +20,12 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 - Small week numbers on the left of each week (the week that holds 1 January is week 1).
 - The title bar switches to the previous or next month; clicking the title goes back to this month.
 - Clicking a date opens the event editor, where you can add, change and delete events; a day can have several.
-- Dates with events show a small mark; resting the mouse on one for about 0.3 s pops up that day's list of events.
-- Event fields: title (required), time (optional), note (optional).
+- Dates with events show a small mark (a dot, or the badge of a category); resting the mouse on one for about 0.3 s pops up that day's list of events.
+- Event fields: title (required), time (optional), note (optional), category (optional; added in phase 6).
 
 **Sticky notes**
 - Any number of notes, each its own window; **no title field**: use bold if you need a title.
+- A new note appears beside the calendar (phase 6).
 - 8 paper colors.
 - **Bold** and **links**:
   - A typed or pasted `http(s)://` address becomes a link automatically.
@@ -54,7 +55,12 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 |---|---|---|
 | Tech | Tauri 2 (Rust + the system WebView), one codebase | You confirmed |
 | Platforms | macOS (Intel) + Windows 10; finish on the Mac first, then test on Win10 | You confirmed |
-| Event fields | Title, time (optional), note (optional) | You confirmed |
+| Event fields | Title, time (optional), note (optional), category (optional, added 2026-12-15) | You confirmed |
+| Event categories | 11 fixed categories, in this order: 重要 (important), 假日 (holiday), 旅行 (travel), 遊玩 (fun), 派對 (party), 醫療 (medical), 商務 (business), 工作 (work), 待辦 (to do), 購物 (shopping), 個人 (personal). They can't be added, renamed or recolored in v1 | You chose the categories and "fixed"; the order is a default and can change |
+| Category icons | A round badge in the category's color with a white drawing; our own inline SVG, no image files | You confirmed |
+| Categories on the calendar | The day number stays. The badge of the day's first category (in the order above) sits in the cell's top-right corner, with "+" under it when the day has more categories. A day whose events have no category keeps the dot | You chose this (option B) |
+| Calendar right-click menu | The same menu as the tray icon's, with every item. It replaces the WebView's own menu; its "Reload" is not kept, since reloading the calendar page brings nothing new (the data is on the Rust side and the page redraws itself) | You chose this |
+| Where a new note appears | Beside the calendar, on the calendar's screen: right of it, else left, below, above. If a note is already there, the new one moves 30 px down and away from the calendar | You asked for this; the order and the 30 px step are defaults |
 | Lunar calendar / public holidays | Not done | You confirmed |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
@@ -166,16 +172,18 @@ Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
 `events.json`
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "events": [
     { "id": "7f3c…", "date": "2026-12-14", "time": "14:30",
-      "title": "Dentist", "note": "Bring the health insurance card",
+      "title": "Dentist", "note": "Bring the health insurance card", "category": "medical",
       "createdAt": "2026-12-14T05:30:00Z", "updatedAt": "2026-12-14T05:30:00Z" }
   ]
 }
 ```
 - `date` is a local date string, with no time zone conversion.
-- `time` and `note` can be `null`.
+- `time`, `note` and `category` can be `null`.
+- `category` is one of `important`, `holiday`, `travel`, `fun`, `party`, `medical`, `business`, `work`, `todo`, `shopping`, `personal` (`EVENT_CATEGORIES` in `model.rs`; names, colors and icons in `src/shared/categories.ts`). Saving checks it; an unknown id already in the file is kept and shown as no category.
+- Version 2 added `category`. A version 1 file is upgraded when it is read (each event gets `"category": null`) and written as version 2 on the next save; the `.bak` of that launch still holds version 1. An older DeskPebble refuses a version 2 file: it keeps the file as `.broken-<time>` and uses the backup, so don't go back to an older build with real data.
 
 `notes.json`
 ```json
@@ -317,6 +325,10 @@ Only these:
 - Default size about 260 × 250. Resizable; the font size scales with the window width.
 - The Sunday column's text is reddish; today has a solid circle in the accent color.
 - Dates from the previous and next month are lighter; clicking them also edits that day's events.
+- **Right-click** (phase 6): the same menu as the tray icon's (5.5), instead of the WebView's own menu.
+- **Event marks** (phase 6):
+  - a day whose events have no category: a small yellow dot under the number (white on today);
+  - a day with events of some category: the number stays, and the round badge of its first category (in the order of the decision log) sits in the cell's top-right corner, 0.8 of the font size, clear of the number's circle; "+" under the badge means the day has more categories. The dot is left out, since the badge already shows there are events.
 - **Day change**:
   - A timer is set for the next midnight, but waits at most 1 hour each time (at most 24 very light checks a day). This is because the browser delays timers while the computer sleeps or the window is covered, which could miss the day change.
   - Moving the mouse into the calendar also checks once.
@@ -327,7 +339,8 @@ Only these:
 - A normal small window with a title bar, kept on top while open.
 - Contents:
   - At the top, all of that day's events (sorted by time); click one to edit it.
-  - Below, a form: title, time (HH:mm, may be empty), note.
+  - Below, a form: title, time (HH:mm, may be empty), category, note.
+  - Category: "無" (none) and the 11 categories as small buttons (badge and name), two rows of six; one click chooses. The day's list shows each event's badge in front of its time.
   - Buttons: "Save", "Delete", "Close". "Delete" needs two clicks: the first turns it into "Really delete?", and a second click within 3 seconds deletes.
 - Shortcuts: Enter saves (Enter in the note field starts a new line), Esc closes.
 - The window is destroyed when closed.
@@ -337,7 +350,8 @@ Only these:
 - Appears after the mouse rests on a date with events for about 0.3 s; disappears when the mouse moves away.
 - Contents:
   - a date heading, for example "12 月 14 日（日）" (Sun, 14 December);
-  - the list of events: the time plus a bold title, with the note in small text below, at most about 6 lines.
+  - the list of events: the time plus a bold title, with the note in small text below, at most about 6 lines;
+  - an event with a category has its badge in front (14 px); when any event shown has one, every row keeps room for a badge, so the titles line up.
 - Appears below and to the right of the date cell by default; flips to the other side if it would go past the screen's usable area.
 - Doesn't take focus, and the mouse passes through it; like the calendar, it appears on every desktop Space.
 - macOS: while the app is in the background, WebKit tracks the mouse only when the system shows classic scroll bars (a mouse is connected); with only a trackpad, the calendar gets no hover when it isn't in front. So an always-active mouse-tracking area is added, and repeated move events are passed on only once.
@@ -346,6 +360,10 @@ Only these:
 ### 5.4 Notes
 
 - Default size 240 × 240, minimum 160 × 120.
+- A new note (from the tray menu, the note menu or the `create_note` command) appears beside the calendar, on the screen the calendar is on (its usable area, without the menu bar, Dock or taskbar):
+  - 10 px to the right of the calendar, top edges lined up; if it doesn't fit there, to the left; then below, left edges lined up; then above. Near a screen edge, the note slides along that side to stay on screen.
+  - If a note already sits at that spot (within 10 px), the new one moves 30 px down and away from the calendar, up to 7 times, then the next side is tried.
+  - Positions are computed in physical pixels, with the note's size (240 × 240 logical) times the scale of the calendar's screen. Without a calendar window (while it is being rebuilt), the note goes to the middle of the main screen, as before.
 - Right-click menu (the native system menu):
   - Bold (⌘B / Ctrl+B)
   - Set link… (⌘K / Ctrl+K)
@@ -372,6 +390,8 @@ Note background opacity      ▸ 100% (opaque) 90% 80% 70% 60% 50%
 ✓ Start at login
 Quit DeskPebble
 ```
+
+Right-clicking the calendar shows this same menu (phase 6). It is built anew for each right-click, so its check marks show the current state, and its items have the tray items' ids, so a click does exactly the same thing.
 
 On quit:
 1. all notes are told to save at once;
@@ -472,6 +492,12 @@ After each phase I report the results; the next phase starts after you confirm.
 - Build directly on your Win10 work PC (no cross-compiling from the Mac), and test per appendix B.
 - Fix the problems you report, repeating until the list passes.
 - **Done when**: all of appendix B passes, and the Windows memory numbers are recorded.
+
+### Phase 6: note placement, event categories, calendar menu (2026-12-15)
+- New notes appear beside the calendar (5.4).
+- Right-clicking the calendar shows the tray menu (5.1, 5.5).
+- Event categories: data (`events.json` version 2), editor, hover popup and calendar marks (3.5, 5.1–5.3).
+- **Done when**: the Rust and frontend tests pass, and you confirm both in the real app (appendix J).
 
 ### Later (v2 candidates)
 Recurring events (yearly, monthly, weekly), reminders at a set time, .ics import and export.
@@ -753,3 +779,29 @@ After phases 0–5 were done, every Rust file, frontend file and script was chec
 | After Windows Explorer restarts, the windows lose their owner (the desktop window) | Win+D hides the calendar and notes again, until DeskPebble is restarted | When the desktop comes to the front, check and reset the owner |
 
 Verification: all 26 Rust tests and 29 frontend tests pass; on macOS the real app confirmed launch, the error log and the shortcuts. The Windows-only code, again, could only have its signatures checked against the crate sources; it awaits a build and tests on Win10.
+
+## Appendix J: phase 6 results
+
+### What was built
+- `window_manager.rs`: `create_note` puts a new note beside the calendar (`beside_calendar`, rules in 5.4). It reads the calendar window's position and size and the usable area and scale of the calendar's screen. The old placement in the middle of the main screen is kept for when there is no calendar window.
+- `model.rs`: `EVENT_CATEGORIES`; `Event` and `EventInput` have an optional `category`; saving checks it. `events.json` is version 2, with an upgrade from version 1.
+- `commands.rs`: `save_event` stores the category.
+- `src/shared/categories.ts` (new): the 11 categories, with name, color and icon, in the fixed order; `dayCategories` (a day's categories, each once, in that order) and `badge` (the SVG markup).
+- Calendar (`src/calendar/`): the corner badge and "+"; the dot only for days without categories.
+- Hover popup (`src/tooltip/`): the badge in front of each event.
+- Event editor (`src/editor/`): the category buttons and the badges in the day's list; the window is now 320 × 500 (was 320 × 430).
+- Calendar menu (added after the check below): `tray.rs` builds the tray menu in `build_menu`, used for the tray icon and, anew for each right-click, by `show_calendar_menu`; the `show_calendar_menu` command in `commands.rs`; the calendar page stops the WebView's own menu and asks for this one. No unit test: the menu only exists in the running app.
+
+### Automated checks (2026-12-15)
+- 35 Rust tests pass (`cargo test`), 9 of them new: where a new note goes (right, left, below, above, staggering, screen edges, a second screen, Retina scale), the category check, and the upgrade of `events.json` from version 1 (in memory and through the real file, with the backup).
+- 34 frontend tests pass (`npm test`), 5 of them new: the category ids match the Rust list, a day's categories and their order, finding a category, and every badge being a complete SVG.
+
+### Real-app checks (2026-12-15, test folder)
+- You confirmed that everything in the list below works in the test build.
+
+### Checked by you (real app, test folder)
+- New notes: beside the calendar; on the left when the calendar is at the right edge of the screen; below or above when neither side has room; staggered when you add several; never off the calendar's screen (also on a second screen, if you have one).
+- Categories: choosing, changing and clearing a category in the event editor; the badge and "+" on the calendar; the badges in the hover popup; days with only uncategorized events keep the dot; the icons are readable at the calendar's default size.
+
+### Real-app check of the calendar menu (2026-12-15, test folder)
+- You confirmed: right-clicking the calendar shows the tray menu instead of "Reload", and its items work. "Reload" stays removed.

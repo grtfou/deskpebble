@@ -5,11 +5,18 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::store::Document;
 
 pub const NOTE_COLORS: [&str; 8] = ["yellow", "green", "pink", "purple", "blue", "orange", "gray", "charcoal"];
 pub const DEFAULT_NOTE_COLOR: &str = "yellow";
+
+/// Event categories, in the order the editor lists them; on the calendar,
+/// a day shows the first of its categories in this order. Their names,
+/// colours and icons are in `src/shared/categories.ts`.
+pub const EVENT_CATEGORIES: [&str; 11] =
+    ["important", "holiday", "travel", "fun", "party", "medical", "business", "work", "todo", "shopping", "personal"];
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_EVENT_NOTE_CHARS: usize = 2_000;
@@ -27,6 +34,10 @@ pub struct Event {
     pub time: Option<String>,
     pub title: String,
     pub note: Option<String>,
+    /// One of `EVENT_CATEGORIES`, or none. An id this version does not know
+    /// (from a hand-edited file) is kept, and shown as no category.
+    #[serde(default)]
+    pub category: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -39,7 +50,22 @@ pub struct EventsFile {
 
 impl Document for EventsFile {
     const FILE: &'static str = "events.json";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
+
+    fn upgrade(from: u32, mut value: Value) -> Result<Value, String> {
+        match from {
+            // Version 2 added `category`; older events have none.
+            1 => {
+                if let Some(events) = value.get_mut("events").and_then(Value::as_array_mut) {
+                    for event in events.iter_mut().filter_map(Value::as_object_mut) {
+                        event.entry("category").or_insert(Value::Null);
+                    }
+                }
+                Ok(value)
+            }
+            _ => Err(format!("no upgrade from version {from}")),
+        }
+    }
 }
 
 /// What the event editor sends: no id for a new event.
@@ -51,6 +77,8 @@ pub struct EventInput {
     pub time: Option<String>,
     pub title: String,
     pub note: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
 }
 
 impl EventInput {
@@ -76,7 +104,13 @@ impl EventInput {
         if note.as_ref().is_some_and(|n| n.chars().count() > MAX_EVENT_NOTE_CHARS) {
             return Err(format!("備註最多 {MAX_EVENT_NOTE_CHARS} 個字"));
         }
-        Ok(EventInput { id: self.id, date: self.date, time, title, note })
+        let category = self.category.filter(|c| !c.is_empty());
+        if let Some(c) = &category {
+            if !EVENT_CATEGORIES.contains(&c.as_str()) {
+                return Err(format!("沒有這個類別：{c}"));
+            }
+        }
+        Ok(EventInput { id: self.id, date: self.date, time, title, note, category })
     }
 }
 
@@ -295,7 +329,36 @@ mod tests {
             time: time.map(Into::into),
             title: title.into(),
             note: Some("  ".into()),
+            category: None,
         }
+    }
+
+    #[test]
+    fn event_category_is_checked() {
+        let with = |c: &str| EventInput { category: Some(c.into()), ..input("x", None) };
+        assert_eq!(with("travel").validated().unwrap().category.as_deref(), Some("travel"));
+        assert_eq!(with("").validated().unwrap().category, None);
+        assert!(with("Travel").validated().is_err());
+        assert!(with("birthday").validated().is_err());
+        assert!(EVENT_CATEGORIES.iter().all(|c| with(c).validated().is_ok()));
+    }
+
+    #[test]
+    fn events_file_from_version_1_gets_no_categories() {
+        let v1 = serde_json::json!({
+            "events": [
+                { "id": "a", "date": "2026-12-14", "time": null, "title": "t", "note": null,
+                  "createdAt": "c", "updatedAt": "u" },
+                { "id": "b", "date": "2026-12-15", "time": null, "title": "t", "note": null,
+                  "category": "travel", "createdAt": "c", "updatedAt": "u" }
+            ]
+        });
+        let v2 = EventsFile::upgrade(1, v1).unwrap();
+        assert_eq!(v2["events"][0]["category"], Value::Null);
+        assert_eq!(v2["events"][1]["category"], "travel", "a value already there is kept");
+        let file: EventsFile = serde_json::from_value(v2).unwrap();
+        assert_eq!(file.events[0].category, None);
+        assert!(EventsFile::upgrade(2, serde_json::json!({})).is_err());
     }
 
     #[test]

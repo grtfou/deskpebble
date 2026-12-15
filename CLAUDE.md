@@ -26,6 +26,7 @@ Without waiting to be asked, whenever you finish a feature change, solve a probl
    - **Next Steps**, in priority order; the first one names the file the next agent opens first and what to do there.
 2. If the architecture, the folder layout or the tech stack changed, update doc/project.md and its copy too.
 3. Subagents do not edit doc/project.md or doc/handoff.md; the agent that talks with the user does.
+4. Never commit a change that only touches the handoff files (or other agent docs) on its own, unless the user asks. Leave it uncommitted; it goes into the next commit for a feature or fix.
 
 A Stop hook (`.claude/hooks/check-docs.sh`) stops you once if files changed after doc/handoff.md was last updated, or if an English document changed after its Chinese copy.
 

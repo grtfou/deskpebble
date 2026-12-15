@@ -146,15 +146,16 @@ pub fn set_hidden(app: &AppHandle, hidden: bool) {
     crate::tray::show_hidden(app, hidden);
 }
 
-/// Adds a note in the middle of the main screen (each new one a little
-/// lower and to the right) and unlocks, so it can be put in place.
+/// Adds a note beside the calendar (see `beside_calendar`) and unlocks, so
+/// it can be put in place.
 pub fn create_note(app: &AppHandle) -> tauri::Result<()> {
     if is_hidden() {
         set_hidden(app, false);
     }
     let state = app.state::<AppState>();
     let taken: Vec<(i32, i32)> = state.notes.lock().unwrap().notes.iter().map(|n| (n.geometry.x, n.geometry.y)).collect();
-    let geometry = Screens::get(app).new_note_geometry(&taken);
+    // Without a calendar window (it is being rebuilt), the main screen.
+    let geometry = note_by_calendar(app, &taken).unwrap_or_else(|| Screens::get(app).new_note_geometry(&taken));
     let now = model::now_iso();
     let note = Note {
         id: model::new_id(),
@@ -409,7 +410,8 @@ impl Screens {
         Geometry { x, y, ..g }
     }
 
-    /// A new note: centred on the main screen, a quarter of the way down;
+    /// A new note when there is no calendar window to put it beside:
+    /// centred on the main screen, a quarter of the way down;
     /// if a note already sits there, the next spot 30 px lower and to the
     /// right (8 spots, then they repeat).
     fn new_note_geometry(&self, taken: &[(i32, i32)]) -> Geometry {
@@ -427,6 +429,77 @@ impl Screens {
         let offset = (30.0 * f64::from(nth % 8) * p.scale) as i32;
         Some((p.x + (p.width - (width * p.scale) as i32) / 2 + offset, p.y + p.height / 4 + offset))
     }
+}
+
+/// A rectangle on screen, physical px.
+#[derive(Clone, Copy, Debug)]
+struct Rect {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+/// A new note beside the calendar window, on the calendar's screen.
+fn note_by_calendar(app: &AppHandle, taken: &[(i32, i32)]) -> Option<Geometry> {
+    let calendar = app.get_webview_window(CALENDAR)?;
+    let pos = calendar.outer_position().ok()?;
+    let size = calendar.outer_size().ok()?;
+    let monitor = calendar.current_monitor().ok()??;
+    let wa = monitor.work_area();
+    let area = Area {
+        x: wa.position.x,
+        y: wa.position.y,
+        width: wa.size.width as i32,
+        height: wa.size.height as i32,
+        scale: monitor.scale_factor(),
+    };
+    let calendar = Rect { x: pos.x, y: pos.y, width: size.width as i32, height: size.height as i32 };
+    let (x, y) = beside_calendar(calendar, &area, taken);
+    Some(Geometry { x, y, width: NOTE_SIZE.0, height: NOTE_SIZE.1 })
+}
+
+/// Top-left corner, physical px, of a new note: 10 px right of the
+/// calendar, top edges lined up; else left of it, below it, above it. A
+/// side is used only if the whole note fits on the calendar's screen
+/// `area`. A spot where a note already is (within 10 px) moves 30 px down
+/// and away from the calendar (up, for the side above), at most 7 times,
+/// before the next side is tried; a moved spot stops at the screen's edges.
+fn beside_calendar(cal: Rect, area: &Area, taken: &[(i32, i32)]) -> (i32, i32) {
+    let s = area.scale;
+    let (w, h) = ((NOTE_SIZE.0 * s) as i32, (NOTE_SIZE.1 * s) as i32);
+    let gap = (10.0 * s) as i32;
+    let step = (30.0 * s) as i32;
+    let (right, bottom) = (area.x + area.width, area.y + area.height);
+    let keep_x = |x: i32| x.min(right - w).max(area.x);
+    let keep_y = |y: i32| y.min(bottom - h).max(area.y);
+    let fits = |(x, y): (i32, i32)| x >= area.x && y >= area.y && x + w <= right && y + h <= bottom;
+    let free = |(x, y): (i32, i32)| !taken.iter().any(|&(tx, ty)| (tx - x).abs() < 10 && (ty - y).abs() < 10);
+
+    // Each side: the corner (its other axis kept on screen), and which way
+    // a taken spot moves.
+    let sides = [
+        ((cal.x + cal.width + gap, keep_y(cal.y)), (step, step)), // right
+        ((cal.x - gap - w, keep_y(cal.y)), (-step, step)),        // left
+        ((keep_x(cal.x), cal.y + cal.height + gap), (step, step)), // below
+        ((keep_x(cal.x), cal.y - gap - h), (step, -step)),         // above
+    ];
+    let mut order: Vec<_> = sides.into_iter().filter(|&(corner, _)| fits(corner)).collect();
+    if order.is_empty() {
+        // The screen is too small for the calendar and a note side by side.
+        let ((x, y), dir) = sides[0];
+        order.push(((keep_x(x), keep_y(y)), dir));
+    }
+    for &((x, y), (dx, dy)) in &order {
+        for k in 0..8 {
+            let spot = (keep_x(x + k * dx), keep_y(y + k * dy));
+            if free(spot) {
+                return spot;
+            }
+        }
+    }
+    // Every spot is taken: the first one again.
+    order[0].0
 }
 
 fn strip_visible(g: &Geometry, a: &Area) -> bool {
@@ -490,6 +563,74 @@ mod tests {
         // All 8 spots taken: spots repeat.
         let all: Vec<(i32, i32)> = (0..8).map(|k| (840 + 30 * k, 288 + 30 * k)).collect();
         assert_eq!(s.new_note_geometry(&all), first);
+    }
+
+    fn cal(x: i32, y: i32, width: i32, height: i32) -> Rect {
+        Rect { x, y, width, height }
+    }
+
+    /// MAIN's usable area ends at x 1920, y 1080; a note is 240 × 240.
+    #[test]
+    fn new_note_goes_right_of_the_calendar() {
+        assert_eq!(beside_calendar(cal(40, 60, 260, 250), &MAIN, &[]), (310, 60));
+        // Low on the screen: moved up so the whole note shows.
+        assert_eq!(beside_calendar(cal(40, 900, 260, 170), &MAIN, &[]), (310, 840));
+        // Calendar under the menu bar: the note starts below it.
+        assert_eq!(beside_calendar(cal(40, 0, 260, 250), &MAIN, &[]), (310, 25));
+    }
+
+    #[test]
+    fn new_note_changes_side_when_it_does_not_fit() {
+        // No room on the right: left.
+        assert_eq!(beside_calendar(cal(1650, 60, 260, 250), &MAIN, &[]), (1400, 60));
+        // No room on either side: below, kept on screen.
+        assert_eq!(beside_calendar(cal(100, 60, 1700, 250), &MAIN, &[]), (100, 320));
+        // Partly off the left edge: below, moved onto the screen.
+        assert_eq!(beside_calendar(cal(-100, 60, 1900, 300), &MAIN, &[]), (0, 370));
+        // No room below either: above.
+        assert_eq!(beside_calendar(cal(100, 700, 1700, 300), &MAIN, &[]), (100, 450));
+    }
+
+    #[test]
+    fn new_note_stays_on_the_calendars_screen() {
+        let left_edge_of_right_screen = cal(1930, 100, 2400, 300);
+        // Left of the calendar would be on MAIN: below it instead.
+        assert_eq!(beside_calendar(left_edge_of_right_screen, &RIGHT, &[]), (1930, 410));
+        assert_eq!(beside_calendar(cal(2000, 100, 260, 250), &RIGHT, &[]), (2270, 100));
+        // Right edge of the right screen: left of the calendar.
+        assert_eq!(beside_calendar(cal(4200, 100, 260, 250), &RIGHT, &[]), (3950, 100));
+    }
+
+    #[test]
+    fn new_notes_are_staggered_not_stacked() {
+        let c = cal(40, 60, 260, 250);
+        assert_eq!(beside_calendar(c, &MAIN, &[(310, 60)]), (340, 90));
+        assert_eq!(beside_calendar(c, &MAIN, &[(310, 60), (340, 90), (100, 100)]), (370, 120));
+        // A deleted note's spot is free again.
+        assert_eq!(beside_calendar(c, &MAIN, &[(340, 90)]), (310, 60));
+        // Left side: staggered away from the calendar, to the left.
+        let right_edge = cal(1650, 60, 260, 250);
+        assert_eq!(beside_calendar(right_edge, &MAIN, &[(1400, 60)]), (1370, 90));
+    }
+
+    #[test]
+    fn staggered_notes_stop_at_the_screen_edge() {
+        // The right side fits with 30 px to spare.
+        let c = cal(1380, 60, 260, 250);
+        assert_eq!(beside_calendar(c, &MAIN, &[(1650, 60)]), (1680, 90));
+        assert_eq!(beside_calendar(c, &MAIN, &[(1650, 60), (1680, 90)]), (1680, 120));
+        // All 8 spots on the right taken: the left side.
+        let right: Vec<(i32, i32)> = (0..8).map(|k| ((1650 + 30 * k).min(1680), 60 + 30 * k)).collect();
+        assert_eq!(beside_calendar(c, &MAIN, &right), (1130, 60));
+    }
+
+    #[test]
+    fn new_note_on_a_retina_screen() {
+        let retina = Area { x: 0, y: 50, width: 2880, height: 1750, scale: 2.0 };
+        // Gap 20 physical px; the note is 480 physical px wide.
+        assert_eq!(beside_calendar(cal(80, 120, 520, 500), &retina, &[]), (620, 120));
+        assert_eq!(beside_calendar(cal(80, 120, 520, 500), &retina, &[(620, 120)]), (680, 180));
+        assert_eq!(beside_calendar(cal(2300, 120, 520, 500), &retina, &[]), (1800, 120));
     }
 
     #[test]

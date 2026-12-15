@@ -55,6 +55,8 @@ Click the icon and this menu appears (the app shows the Chinese labels; the Engl
 結束 DeskPebble             Quit DeskPebble
 ```
 
+You can also **right-click the calendar** to get the same menu.
+
 ## 3. Move, resize and lock
 
 The calendar and the notes have two states:
@@ -110,6 +112,8 @@ DeskPebble remembers where each window is and how big it is, so next time it ope
 - The small numbers on the far left are **week numbers**: the week that holds 1 January is week 1.
 - Dates from the previous and next month are lighter. You can click them too.
 - **Dates with events** have a small mark. Rest the mouse on one for a moment, and that day's events pop up next to it.
+  - If the events have no category, the mark is a small dot under the date.
+  - If an event has a category, a small round badge of that category sits in the top-right corner of the date. A "**+**" under the badge means the day also has events of other categories; rest the mouse there to see them all.
 
 ## 5. Write down events
 
@@ -119,6 +123,7 @@ DeskPebble remembers where each window is and how big it is, so next time it ope
 2. Fill in:
    - **Title** (required): for example "Hand in art homework".
    - **Time** (optional): leave it empty for "all day".
+   - **Category** (optional): click one of the small buttons, such as "旅行" (travel) with a plane, or "醫療" (medical) with a cross. "無" (none) means no category.
    - **Note** (optional): if you want to write more, it can be several lines.
 3. Click "**儲存**" (Save), or press **Enter** on the keyboard.
 
@@ -148,7 +153,7 @@ Click "**關閉**" (Close), or press **Esc** in the top-left corner of the keybo
 
 **Add a note**
 
-Click the icon, then click "**新增便條**" (New note). A yellow note appears a little above the middle of the screen. Just start typing.
+Click the icon, then click "**新增便條**" (New note). A yellow note appears right next to the calendar (on its left if there is no room on the right, or below or above it). If you add several, each new one sits a little lower, so they don't cover each other completely. Just start typing.
 
 Notes **save automatically**. You don't need to click save.
 

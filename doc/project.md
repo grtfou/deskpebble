@@ -8,7 +8,7 @@ What DeskPebble is, the rules for working on it, and how it is built. For the cu
 
 A small app that lives on the desktop and does only two things:
 
-- **Month calendar.** Click a date to add events. Dates with events show a dot; hovering a date shows its events.
+- **Month calendar.** Click a date to add events. Dates with events show a dot, or the badge of the event's category; hovering a date shows its events.
 - **Sticky notes.** Colored paper, bold text and clickable links.
 
 Both can be dragged and resized, then locked in place. They sit above the desktop icons and below every normal window. The app runs all day, so **low resource use comes first**.
@@ -18,10 +18,11 @@ Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no sig
 ## Scope of v1
 
 - Calendar: one month, weeks start on Sunday, week numbers on the left (the week that holds 1 January is week 1), today highlighted, previous and next month, click the title to go back to this month. One fixed dark look; opacity can be changed.
-- Events: title (required), time (optional), note (optional); several per day.
+- Events: title (required), time (optional), note (optional), category (optional); several per day.
+- Categories: 11 fixed ones (重要 important, 假日 holiday, 旅行 travel, 遊玩 fun, 派對 party, 醫療 medical, 商務 business, 工作 work, 待辦 to do, 購物 shopping, 個人 personal), each a round badge in its own color with a white drawing (our own inline SVG). The calendar keeps the day number and puts the badge of the day's first category (in that order) in the cell's top-right corner, with "+" under it when the day has more; days whose events have no category keep the dot. The hover popup and the event editor show the badge in front of each event.
 - Hover popup: our own window, not the native tooltip; appears after about 0.3 s.
-- Notes: any number, one window each; no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave; asks before deleting.
-- Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area); start at login. No settings window.
+- Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave; asks before deleting.
+- Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login. No settings window.
 
 Not in v1: lunar calendar, public holidays, light/dark themes, sync, italics/underline/lists in notes.
 Candidates for v2: recurring events, reminders, `.ics` import and export.
@@ -46,7 +47,7 @@ Candidates for v2: recurring events, reminders, `.ics` import and export.
 - Manual tests use the real app windows on the desktop (`/Applications/DeskPebble.app`, or `src-tauri/target/release/bundle/macos/DeskPebble.app` after a build). Never test in the Claude app's browser pane: it opens the raw HTML files, where the scripts do not run.
 - Test with `--data-dir=<folder>` so the user's real data is not touched. The user's own copy in `/Applications` uses the real data.
 - Synthetic mouse events cannot reproduce input-rate bugs; only the user's real mouse can.
-- AI tools cannot drive native menus (the note right-click menu, the tray menu). Leave those checks to the user and list them in doc/handoff.md.
+- AI tools cannot drive native menus (the note and calendar right-click menus, the tray menu). Leave those checks to the user and list them in doc/handoff.md.
 - Windows builds happen on the user's Windows 10 PC, not by cross-compiling from the Mac.
 
 ## Architecture
@@ -70,6 +71,7 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 - Writes go to `*.tmp`, are flushed to disk, then renamed over the file (on Windows the rename is retried for up to 0.2 s).
 - Before the first write after each launch, the file is copied to `*.bak`. A file that cannot be read is kept as `*.broken-<time>`, and the `.bak` is used.
 - Positions: `x`, `y` in physical pixels; `width`, `height` in logical pixels. Dates are local date strings, with no time zones.
+- `events.json` is at version 2: each event has `category` (a category id, or `null`). Version 1 files are upgraded when read. An older DeskPebble refuses a version 2 file (it keeps it as `*.broken-<time>` and uses the `.bak`).
 - A window whose title bar is off every screen (for example, an unplugged monitor) moves back to the main screen at launch and on "Show all".
 
 **Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, and the escapes `\*`, `\[`, `\]`, `\\`. The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
@@ -84,6 +86,7 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 src/                frontend, one folder per window: calendar/ note/ editor/ tooltip/
 src/shared/         api.ts (commands), dates.ts (month grid, week numbers),
                     markdown.ts (note format), frame.ts (drag, resize, lock UI),
+                    categories.ts (event categories: names, colors, SVG badges),
                     errors.ts, theme.css
 src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input checks),
                     state.rs (data in memory), store.rs (JSON files), commands.rs,

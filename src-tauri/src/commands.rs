@@ -21,6 +21,12 @@ pub fn set_locked(app: AppHandle, locked: bool) {
     window_manager::set_locked(&app, locked);
 }
 
+/// The calendar's right-click menu: the tray menu (see `tray.rs`).
+#[tauri::command]
+pub fn show_calendar_menu(app: AppHandle, window: WebviewWindow) -> Result<()> {
+    crate::tray::show_calendar_menu(&app, &window).map_err(|e| e.to_string())
+}
+
 /// Page errors (see `src/shared/errors.ts`) go to the log file.
 #[tauri::command]
 pub fn report_error(window: WebviewWindow, message: String) {
@@ -57,6 +63,7 @@ pub fn save_event(app: AppHandle, state: State<AppState>, event: EventInput) -> 
             existing.time = input.time;
             existing.title = input.title;
             existing.note = input.note;
+            existing.category = input.category;
             existing.updated_at = now;
             Ok::<Event, String>(existing.clone())
         } else {
@@ -66,6 +73,7 @@ pub fn save_event(app: AppHandle, state: State<AppState>, event: EventInput) -> 
                 time: input.time,
                 title: input.title,
                 note: input.note,
+                category: input.category,
                 created_at: now.clone(),
                 updated_at: now,
             };

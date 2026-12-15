@@ -16,6 +16,10 @@
       <h2 id="form-title">新增事件</h2>
       <label>標題<input id="title" maxlength="200" /></label>
       <label class="time">時間<input id="time" type="time" /><span class="hint">留空表示整天</span></label>
+      <fieldset class="category">
+        <legend>類別</legend>
+        <div id="categories" class="chips"></div>
+      </fieldset>
       <label class="note">備註<textarea id="note" rows="4" maxlength="2000"></textarea></label>
       <p id="error" class="error" role="alert"></p>
       <div class="buttons">

@@ -183,3 +183,83 @@ textarea:focus {
 .spacer {
   flex: 1;
 }
+
+/* Category: small choices in two rows of six. */
+fieldset.category {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+fieldset.category legend {
+  padding: 0;
+  margin-bottom: 2px;
+  color: #555;
+  font-size: 12px;
+}
+
+.chips {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+}
+
+label.chip {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px 0;
+  border: 1px solid #ddd;
+  border-radius: 11px;
+  background: #fff;
+  color: #333;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+label.chip:hover {
+  background: #f0f4fa;
+}
+
+label.chip.selected {
+  border-color: #2f6fd1;
+  background: #dfe9f7;
+}
+
+/* The radio button is invisible but still works with the keyboard. */
+label.chip input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+label.chip:has(input:focus-visible) {
+  outline: 2px solid #9dbcef;
+}
+
+.chip .badge {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* The category badge in front of each event in the day's list. */
+li .mark {
+  flex: none;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  line-height: 0;
+}
+
+li .mark .badge {
+  width: 100%;
+  height: 100%;
+}

@@ -26,6 +26,7 @@
    - **Next Steps**：依優先順序排列；第一項要寫出下一個 AI 第一步該打開哪個檔案、在那裡做什麼。
 2. 如果架構、資料夾結構或技術棧有變，也要更新 doc/project.md 和它的中文版。
 3. 子代理（subagent）不改 doc/project.md 和 doc/handoff.md；由和使用者對話的那個 AI 來改。
+4. 只改了交接文件（或其他給 AI 的文件）時，不要單獨 commit，除非使用者要求。先留著不 commit，跟下一次功能或修正的 commit 一起送出。
 
 有一個 Stop hook（`.claude/hooks/check-docs.sh`）：如果 doc/handoff.md 最後一次更新之後還有檔案被修改，或英文文件改了但中文版沒跟上，它會擋下 AI 一次，要求補上。
 

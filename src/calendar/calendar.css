@@ -88,12 +88,12 @@
   outline: 1px solid rgba(255, 255, 255, 0.5);
 }
 
-/* A date with events: a small dot under the day number. */
-.calendar td.has-events span {
+/* A date with events of no category: a small dot under the day number. */
+.calendar td.dot span {
   position: relative;
 }
 
-.calendar td.has-events span::after {
+.calendar td.dot span::after {
   content: "";
   position: absolute;
   left: 50%;
@@ -105,6 +105,38 @@
   background: #ffc83d;
 }
 
-.calendar td.today.has-events span::after {
+.calendar td.today.dot span::after {
   background: #fff;
+}
+
+/* A date with events of some category: the badge of the first one in the
+   cell's top-right corner, clear of the day number's circle; "+" under it
+   when the day has more categories. */
+.calendar .cat,
+.calendar .more {
+  position: absolute;
+  pointer-events: none;
+}
+
+.calendar .cat {
+  top: 0.06em;
+  right: 0.06em;
+  width: 0.8em;
+  height: 0.8em;
+  line-height: 0;
+}
+
+.calendar .cat svg {
+  width: 100%;
+  height: 100%;
+}
+
+.calendar .more {
+  top: 1.45em;
+  right: 0.42em;
+  font-size: 0.6em;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.85;
 }

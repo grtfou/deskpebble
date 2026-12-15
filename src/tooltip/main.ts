@@ -1,6 +1,7 @@
 import "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
 import { api, type TooltipContent } from "../shared/api";
+import { badge, findCategory } from "../shared/categories";
 import { dayHeading, fromIso } from "../shared/dates";
 
 const box = document.getElementById("box")!;
@@ -12,9 +13,14 @@ const MAX_EVENTS = 6;
 
 function show(content: TooltipContent): void {
   date.textContent = dayHeading(fromIso(content.date));
-  const rows = content.events.slice(0, MAX_EVENTS).map((e) => {
+  const shown = content.events.slice(0, MAX_EVENTS);
+  // With any badge, every row keeps room for one, so the titles line up.
+  box.classList.toggle("badges", shown.some((e) => findCategory(e.category)));
+  const rows = shown.map((e) => {
     const row = document.createElement("div");
     row.className = "ev";
+    const category = findCategory(e.category);
+    if (category) row.innerHTML = badge(category, "ev-badge");
     const title = document.createElement("div");
     title.className = "ev-title";
     if (e.time) {

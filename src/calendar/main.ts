@@ -1,6 +1,7 @@
 import "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
 import { api, type EventItem } from "../shared/api";
+import { badge, dayCategories } from "../shared/categories";
 import { WEEKDAYS, isoDate, monthGrid, msToDayCheck, weekOfYear } from "../shared/dates";
 import { installFrame } from "../shared/frame";
 
@@ -32,13 +33,22 @@ function render(): void {
     for (let c = 0; c < 7; c++) {
       const cell = cells[r * 7 + c];
       const iso = isoDate(cell.date);
+      const events = eventsByDate.get(iso);
+      const categories = events ? dayCategories(events) : [];
       const cls = [
         c === 0 ? "sun" : "",
         cell.inMonth ? "" : "out",
         iso === today ? "today" : "",
-        eventsByDate.has(iso) ? "has-events" : "",
+        events ? "has-events" : "",
+        // Events, none with a category: the plain dot.
+        events && categories.length === 0 ? "dot" : "",
       ];
-      rows += `<td class="${cls.join(" ").trim()}" data-date="${iso}"><span>${cell.date.getDate()}</span></td>`;
+      // The first category's badge in the corner; "+" when there are more.
+      const marks =
+        categories.length === 0
+          ? ""
+          : `<i class="cat">${badge(categories[0])}</i>` + (categories.length > 1 ? '<i class="more">+</i>' : "");
+      rows += `<td class="${cls.join(" ").trim()}" data-date="${iso}"><span>${cell.date.getDate()}</span>${marks}</td>`;
     }
     rows += "</tr>";
   }
@@ -116,6 +126,15 @@ grid.addEventListener("mouseover", (e) => {
 grid.addEventListener("mouseleave", () => {
   hovered = null;
   hideTip();
+});
+
+// ---- right-click: the app's menu (the same as the tray's), instead of the
+// WebView's own one
+
+panel.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  hideTip();
+  void api.showCalendarMenu();
 });
 
 // ---- a new day: move the "today" mark (and the month, if it was on view)

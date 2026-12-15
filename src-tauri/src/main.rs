@@ -30,6 +30,7 @@ fn main() {
             commands::report_error,
             commands::get_settings,
             commands::set_locked,
+            commands::show_calendar_menu,
             commands::list_events,
             commands::save_event,
             commands::delete_event,

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, Wry};
 
 use tauri_plugin_autostart::ManagerExt;
 
@@ -58,13 +58,36 @@ fn opacity_menu(app: &AppHandle, which: Opacity, label: &str, current: f64) -> t
 /// Menu bar (macOS) / notification area (Windows) icon and menu.
 /// Menu clicks arrive in `on_menu_event`.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
+    let (menu, items) = build_menu(app)?;
+    app.manage(items);
+
+    let mut builder =
+        TrayIconBuilder::with_id("main").tooltip("DeskPebble").menu(&menu).show_menu_on_left_click(true);
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+/// Right-clicking the calendar shows the same menu. It is built anew each
+/// time, so its check marks show the current state; its items have the
+/// tray's ids, so a click does exactly what the tray item does.
+pub fn show_calendar_menu(app: &AppHandle, calendar: &WebviewWindow) -> tauri::Result<()> {
+    let (menu, _) = build_menu(app)?;
+    calendar.popup_menu(&menu)
+}
+
+/// The tray menu, with its items set from the current state.
+fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu)> {
     let (locked, calendar_opacity, note_opacity) = {
         let state = app.state::<AppState>();
         let settings = state.settings.lock().unwrap();
         (settings.locked, settings.calendar.opacity, settings.note_opacity)
     };
     let lock = CheckMenuItem::with_id(app, "tray:lock", "鎖定位置", true, locked, None::<&str>)?;
-    let hidden = MenuItem::with_id(app, "tray:hidden", "隱藏全部", true, None::<&str>)?;
+    let hidden_text = if window_manager::is_hidden() { "顯示全部" } else { "隱藏全部" };
+    let hidden = MenuItem::with_id(app, "tray:hidden", hidden_text, true, None::<&str>)?;
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = CheckMenuItem::with_id(app, "tray:autostart", "開機時啟動", true, autostart_on, None::<&str>)?;
     let (calendar_menu, calendar_steps) = opacity_menu(app, Opacity::Calendar, "日曆背景不透明度", calendar_opacity)?;
@@ -83,15 +106,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(app, "tray:quit", "結束 DeskPebble", true, None::<&str>)?,
         ],
     )?;
-    app.manage(TrayMenu { lock, hidden, autostart, calendar_opacity: calendar_steps, note_opacity: note_steps });
-
-    let mut builder =
-        TrayIconBuilder::with_id("main").tooltip("DeskPebble").menu(&menu).show_menu_on_left_click(true);
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
-    builder.build(app)?;
-    Ok(())
+    Ok((menu, TrayMenu { lock, hidden, autostart, calendar_opacity: calendar_steps, note_opacity: note_steps }))
 }
 
 /// Every menu click (tray and note menus) comes here.

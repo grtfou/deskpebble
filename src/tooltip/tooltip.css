@@ -26,6 +26,22 @@
   margin-top: 4px;
 }
 
+/* The category badge hangs to the left of the title and the note, in px
+   because the note and "more" lines have a smaller font. */
+.badges .ev,
+.badges .more {
+  position: relative;
+  padding-left: 18px;
+}
+
+.ev-badge {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+}
+
 .ev-title {
   font-weight: 700;
 }

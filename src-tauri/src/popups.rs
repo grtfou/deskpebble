@@ -17,7 +17,7 @@ pub const EDITOR: &str = "editor";
 pub const TOOLTIP: &str = "tooltip";
 
 /// Inner size of the editor, logical px. The title bar adds about 28 px.
-const EDITOR_SIZE: (f64, f64) = (320.0, 430.0);
+const EDITOR_SIZE: (f64, f64) = (320.0, 500.0);
 const TITLE_BAR: f64 = 28.0;
 
 // ---------------------------------------------------------------- editor

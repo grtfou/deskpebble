@@ -14,6 +14,8 @@ export interface EventItem {
   time: string | null;
   title: string;
   note: string | null;
+  /** An id from `categories.ts`, or null. */
+  category: string | null;
 }
 
 export interface EventInput {
@@ -22,6 +24,7 @@ export interface EventInput {
   time: string | null;
   title: string;
   note: string | null;
+  category: string | null;
 }
 
 export interface CellRect {
@@ -46,6 +49,7 @@ export interface NoteView {
 export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   setLocked: (locked: boolean) => invoke<void>("set_locked", { locked }),
+  showCalendarMenu: () => invoke<void>("show_calendar_menu"),
   getNote: (id: string) => invoke<NoteView>("get_note", { id }),
   saveNoteContent: (id: string, content: string) => invoke<void>("save_note_content", { id, content }),
   showNoteMenu: (id: string, inLink: boolean) => invoke<void>("show_note_menu", { id, inLink }),
