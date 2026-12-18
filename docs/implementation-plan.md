@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status: confirmed. Phases 0–2 are done (2026-12-14). Phases 3 and 4 are implemented and await confirmation in the real app and a 24-hour observation. The phase 5 code is written and awaits a build and tests on Win10 (steps in `docs/windows-build.md`). The full code review is in appendix I; beginner guides are in `docs/guide/`.
+> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). The full code review is in appendix I; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -763,10 +763,26 @@ Diagnostic launch flags:
 ### 24-hour run (from 2026-12-16)
 DeskPebble started at login at 05:46 (the build with the link box fix), with your real data: the calendar, no notes, no events. Measured with `scripts/measure-mem.sh deskpebble 60`, without restarting in between:
 
-| Item | Start (2026-12-16 05:49) | After 24 hours |
+| Item | Start (2026-12-16 05:49) | After 29 hours (2026-12-17 11:05) |
 |---|---|---|
-| Memory (4 processes together) | 52.7 MB (main program 27.0, GPU 10.7, WebContent 12.1, Networking 2.8) | |
-| CPU (60-second average) | 0.00% | |
+| Memory | 52.7 MB, 4 processes (main program 27.0, GPU 10.7, WebContent 12.1, Networking 2.8) | 74.7 MB, 5 processes (main program 34.4, GPU 13.6, calendar WebContent 12.0, Networking 3.0, the new note's WebContent 11.8) |
+| CPU (60-second average) | 0.00% | 0.00% |
+
+- Not restarted (same process since 05:46:25), no error in the log. Within the targets: ≤ 110 MB, CPU ≈ 0%.
+- Growth is not judged yet: you added a note at 01:08 (its own WebContent process, 11.8 MB, is expected), so the setup changed during the run. Without the note's process, the total rose by 10.2 MB: main program +7.4, GPU +2.9.
+- Main program at 11:05 (`vmmap -summary`): 12.6 MB in use on the heap (73,439 allocations), 9.8 MB of it lost to fragmentation (44%), IOKit 7.8 MB. Freed memory that stays fragmented points to activity rather than a leak; a second run with the same setup tells them apart.
+
+### Second 24-hour run (from 2026-12-17 11:05)
+Same process, same setup (calendar + 1 note). Start: the "After 29 hours" column above. To compare: the total, and the main program's heap in use (12.6 MB) with `vmmap -summary <pid>`. Leaving DeskPebble idle (no new notes or events) gives the clearest result.
+
+| Item | Start (2026-12-17 11:05) | After 24.7 hours (2026-12-18 11:45) |
+|---|---|---|
+| Memory (5 processes together) | 74.7 MB | 76.9 MB (main program 35.3, GPU 14.8, calendar WebContent 13.0, note WebContent 10.8, Networking 3.0) |
+| Main program: heap in use | 12.6 MB (73,439 allocations) | 13.0 MB (76,362 allocations) |
+| CPU (60-second average) | 0.00% | 0.00% |
+
+- Same process since 2026-12-16 05:46:25; no data changed since 2026-12-17 01:08 (left idle); no error in the log.
+- Result: passed. While idle the main program grew only 0.9 MB (heap in use +0.4 MB); the total moved by +2.2 MB, spread over the WebKit processes, one of which shrank by 1.0 MB, so it follows the system's memory pressure rather than a leak. The first run's larger growth came from use (a new note, menus).
 
 ## Appendix H: phase 5 results
 
@@ -787,7 +803,8 @@ DeskPebble started at login at 05:46 (the build with the link box fix), with you
 ### Verification status
 - On the Mac, all 25 Rust tests and 29 frontend tests pass; the Windows-only code isn't compiled on a Mac.
 - This Mac's Rust comes from Homebrew, without rustup, so the Windows standard library can't be installed for type checking. Instead, every API used in `win.rs` has had its function signature checked against the locally downloaded sources of `windows` 0.62.2, `webview2-com` 0.39.1 and `tauri` 2.13.1.
-- **Waiting for you to build and test on Win10** (appendix B), and to report the `measure-mem.ps1` numbers.
+- Your report (2026-12-18): DeskPebble builds on Windows 10 from `main` with no code changes, and everything in appendix B works. Memory with the calendar only: about 7 MB in Task Manager, which likely counts the main program without its WebView2 processes.
+- Memory with `measure-mem.ps1` (the main program and all WebView2 processes together): below the 250 MB line, so nothing needs to be done (your report, 2026-12-18; the exact numbers were not recorded).
 
 ## Appendix I: full code review (2026-12-14)
 
