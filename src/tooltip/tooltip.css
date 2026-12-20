@@ -51,6 +51,13 @@
   margin-right: 0.4em;
 }
 
+/* "12/24–12/31 · 每年" of a multi-day or yearly event. */
+.ev-span {
+  opacity: 0.75;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .ev-note {
   opacity: 0.75;
   font-size: 11px;

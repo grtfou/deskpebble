@@ -2,7 +2,7 @@ import "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
 import { api, type TooltipContent } from "../shared/api";
 import { badge, findCategory } from "../shared/categories";
-import { dayHeading, fromIso } from "../shared/dates";
+import { dayHeading, fromIso, spanText } from "../shared/dates";
 
 const box = document.getElementById("box")!;
 const date = document.getElementById("date")!;
@@ -31,6 +31,13 @@ function show(content: TooltipContent): void {
     }
     title.append(e.title);
     row.append(title);
+    const span = spanText(e);
+    if (span) {
+      const line = document.createElement("div");
+      line.className = "ev-span";
+      line.textContent = span;
+      row.append(line);
+    }
     if (e.note) {
       const note = document.createElement("div");
       note.className = "ev-note";

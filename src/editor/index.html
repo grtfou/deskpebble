@@ -15,12 +15,19 @@
     <form id="form" autocomplete="off">
       <h2 id="form-title">新增事件</h2>
       <label>標題<input id="title" maxlength="200" /></label>
-      <label class="time">時間<input id="time" type="time" /><span class="hint">留空表示整天</span></label>
+      <label class="row">開始日<input id="start" type="date" max="9999-12-31" /></label>
+      <div class="row">
+        <label class="check"><input id="multi" type="checkbox" />連續事件</label>
+        <label class="row" id="end-row" hidden>結束日<input id="end" type="date" max="9999-12-31" /></label>
+      </div>
+      <label class="check"><input id="yearly" type="checkbox" />循環事件（每年）</label>
+      <label class="row">時間<input id="time" type="time" /><span class="hint">留空表示整天</span></label>
       <fieldset class="category">
         <legend>類別</legend>
         <div id="categories" class="chips"></div>
       </fieldset>
       <label class="note">備註<textarea id="note" rows="4" maxlength="2000"></textarea></label>
+      <p id="whole" class="hint" hidden></p>
       <p id="error" class="error" role="alert"></p>
       <div class="buttons">
         <button type="button" id="delete" class="danger" hidden>刪除</button>

@@ -1,8 +1,8 @@
 import "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
-import { api, type EventItem } from "../shared/api";
+import { api, type Occurrence } from "../shared/api";
 import { badge, dayCategories } from "../shared/categories";
-import { WEEKDAYS, isoDate, monthGrid, msToDayCheck, weekOfYear } from "../shared/dates";
+import { WEEKDAYS, byDay, isoDate, monthGrid, msToDayCheck, weekOfYear } from "../shared/dates";
 import { installFrame } from "../shared/frame";
 
 const panel = document.getElementById("panel")!;
@@ -13,8 +13,9 @@ const grid = document.getElementById("grid") as HTMLTableElement;
 let view = firstOfMonth(new Date());
 /** Today, as YYYY-MM-DD; changes at midnight (see `checkDay`). */
 let today = isoDate(new Date());
-/** Events of the 42 days on view, by date. */
-let eventsByDate = new Map<string, EventItem[]>();
+/** Events of the 42 days on view, by date; a multi-day event is on each of
+ *  its days. */
+let eventsByDate = new Map<string, Occurrence[]>();
 
 function firstOfMonth(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -60,14 +61,10 @@ let loading = 0;
 async function loadEvents(): Promise<void> {
   const cells = monthGrid(view.getFullYear(), view.getMonth(), new Date());
   const ticket = ++loading;
-  const list = await api.listEvents(isoDate(cells[0].date), isoDate(cells[41].date));
+  const [from, to] = [isoDate(cells[0].date), isoDate(cells[41].date)];
+  const list = await api.listEvents(from, to);
   if (ticket !== loading) return; // the month changed meanwhile
-  eventsByDate = new Map();
-  for (const e of list) {
-    const day = eventsByDate.get(e.date);
-    if (day) day.push(e);
-    else eventsByDate.set(e.date, [e]);
-  }
+  eventsByDate = byDay(list, from, to);
   render();
 }
 

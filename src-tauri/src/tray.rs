@@ -8,7 +8,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::applog::log_error;
 use crate::state::AppState;
-use crate::window_manager;
+use crate::{popups, window_manager};
 
 /// Opacity steps offered in the menu, in percent.
 const OPACITY_STEPS: [u32; 6] = [100, 90, 80, 70, 60, 50];
@@ -96,6 +96,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu)> {
         app,
         &[
             &MenuItem::with_id(app, "tray:new-note", "新增便條", true, None::<&str>)?,
+            &MenuItem::with_id(app, "tray:overview", "事件總覽…", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &lock,
             &hidden,
@@ -118,6 +119,14 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
             std::thread::spawn(move || {
                 if let Err(err) = window_manager::create_note(&app) {
                     log_error!("cannot create a note: {err}");
+                }
+            });
+        }
+        "tray:overview" => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                if let Err(err) = popups::open_overview(&app) {
+                    log_error!("cannot open the event overview: {err}");
                 }
             });
         }

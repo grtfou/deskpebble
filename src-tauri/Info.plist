@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Added to the Info.plist that Tauri writes. The interface is in
+     Traditional Chinese; without this, macOS shows its own parts (the date
+     picker of the event editor) in English. -->
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>zh-Hant</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>zh-Hant</string>
+  </array>
+</dict>
+</plist>

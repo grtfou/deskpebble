@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::occurrences;
 use crate::store::Document;
 
 pub const NOTE_COLORS: [&str; 8] = ["yellow", "green", "pink", "purple", "blue", "orange", "gray", "charcoal"];
@@ -18,6 +19,9 @@ pub const DEFAULT_NOTE_COLOR: &str = "yellow";
 pub const EVENT_CATEGORIES: [&str; 11] =
     ["important", "holiday", "travel", "fun", "party", "medical", "business", "work", "todo", "shopping", "personal"];
 
+/// The one value of `Event::repeat` so far.
+pub const YEARLY: &str = "yearly";
+
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_EVENT_NOTE_CHARS: usize = 2_000;
 pub const MAX_NOTE_CHARS: usize = 100_000;
@@ -28,9 +32,16 @@ pub const MAX_NOTE_CHARS: usize = 100_000;
 #[serde(rename_all = "camelCase")]
 pub struct Event {
     pub id: String,
-    /// Local date, `YYYY-MM-DD`; no time-zone conversion.
+    /// The (first) day: a local date, `YYYY-MM-DD`; no time-zone conversion.
     pub date: String,
-    /// `HH:mm`, or none for an all-day event.
+    /// The last day of a multi-day event, included; none for one day.
+    #[serde(default)]
+    pub end_date: Option<String>,
+    /// `YEARLY`, or none. A value this version does not know (from a
+    /// hand-edited file) is kept and taken as none.
+    #[serde(default)]
+    pub repeat: Option<String>,
+    /// `HH:mm` (on each day of the event), or none for an all-day event.
     pub time: Option<String>,
     pub title: String,
     pub note: Option<String>,
@@ -51,21 +62,23 @@ pub struct EventsFile {
 
 impl Document for EventsFile {
     const FILE: &'static str = "events.json";
-    const VERSION: u32 = 2;
+    const VERSION: u32 = 3;
 
     fn upgrade(from: u32, mut value: Value) -> Result<Value, String> {
-        match from {
-            // Version 2 added `category`; older events have none.
-            1 => {
-                if let Some(events) = value.get_mut("events").and_then(Value::as_array_mut) {
-                    for event in events.iter_mut().filter_map(Value::as_object_mut) {
-                        event.entry("category").or_insert(Value::Null);
-                    }
+        // Fields each version added; older events have none of them.
+        let added: &[&str] = match from {
+            1 => &["category"],
+            2 => &["endDate", "repeat"],
+            _ => return Err(format!("no upgrade from version {from}")),
+        };
+        if let Some(events) = value.get_mut("events").and_then(Value::as_array_mut) {
+            for event in events.iter_mut().filter_map(Value::as_object_mut) {
+                for field in added {
+                    event.entry(*field).or_insert(Value::Null);
                 }
-                Ok(value)
             }
-            _ => Err(format!("no upgrade from version {from}")),
         }
+        Ok(value)
     }
 }
 
@@ -75,6 +88,10 @@ impl Document for EventsFile {
 pub struct EventInput {
     pub id: Option<String>,
     pub date: String,
+    #[serde(default)]
+    pub end_date: Option<String>,
+    #[serde(default)]
+    pub repeat: Option<String>,
     pub time: Option<String>,
     pub title: String,
     pub note: Option<String>,
@@ -87,6 +104,25 @@ impl EventInput {
     pub fn validated(self) -> Result<EventInput, String> {
         if !is_date(&self.date) {
             return Err(format!("日期格式不正確：{}", self.date));
+        }
+        // An end on the first day is a one-day event.
+        let end_date = self.end_date.filter(|end| !end.is_empty() && *end != self.date);
+        if let Some(end) = &end_date {
+            if !is_date(end) {
+                return Err(format!("日期格式不正確：{end}"));
+            }
+            if *end < self.date {
+                return Err("結束日不能早於開始日".into());
+            }
+        }
+        let repeat = self.repeat.filter(|r| !r.is_empty());
+        if let Some(r) = &repeat {
+            if r != YEARLY {
+                return Err(format!("沒有這種循環方式：{r}"));
+            }
+            if end_date.as_ref().is_some_and(|end| occurrences::overlaps_next_year(&self.date, end)) {
+                return Err("每年循環的事件，長度不能超過一年".into());
+            }
         }
         let time = self.time.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
         if let Some(t) = &time {
@@ -111,7 +147,7 @@ impl EventInput {
                 return Err(format!("沒有這個類別：{c}"));
             }
         }
-        Ok(EventInput { id: self.id, date: self.date, time, title, note, category })
+        Ok(EventInput { id: self.id, date: self.date, end_date, repeat, time, title, note, category })
     }
 }
 
@@ -124,15 +160,18 @@ pub fn is_date(s: &str) -> bool {
     let (Some(y), Some(m), Some(d)) = (digits(&s[0..4]), digits(&s[5..7]), digits(&s[8..10])) else {
         return false;
     };
-    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
     let days = match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
+        2 if is_leap(y) => 29,
         2 => 28,
         _ => return false,
     };
     (1..=days).contains(&d)
+}
+
+pub fn is_leap(year: u32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
 /// `HH:mm`, 00:00 to 23:59.
@@ -329,6 +368,8 @@ mod tests {
         EventInput {
             id: None,
             date: "2026-12-14".into(),
+            end_date: None,
+            repeat: None,
             time: time.map(Into::into),
             title: title.into(),
             note: Some("  ".into()),
@@ -361,7 +402,48 @@ mod tests {
         assert_eq!(v2["events"][1]["category"], "travel", "a value already there is kept");
         let file: EventsFile = serde_json::from_value(v2).unwrap();
         assert_eq!(file.events[0].category, None);
-        assert!(EventsFile::upgrade(2, serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn events_file_from_version_2_gets_one_day_events_that_do_not_repeat() {
+        let v2 = serde_json::json!({
+            "events": [
+                { "id": "a", "date": "2026-12-14", "time": null, "title": "t", "note": null,
+                  "category": "travel", "createdAt": "c", "updatedAt": "u" }
+            ]
+        });
+        let v3 = EventsFile::upgrade(2, v2).unwrap();
+        assert_eq!(v3["events"][0]["endDate"], Value::Null);
+        assert_eq!(v3["events"][0]["repeat"], Value::Null);
+        let file: EventsFile = serde_json::from_value(v3).unwrap();
+        assert_eq!((&file.events[0].end_date, &file.events[0].repeat), (&None, &None));
+        assert_eq!(file.events[0].category.as_deref(), Some("travel"), "the rest is kept");
+        assert!(EventsFile::upgrade(3, serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn event_end_date_is_checked() {
+        let until = |end: &str| EventInput { end_date: Some(end.into()), ..input("x", None) }.validated();
+        assert_eq!(until("2026-12-31").unwrap().end_date.as_deref(), Some("2026-12-31"));
+        assert_eq!(until("2027-01-02").unwrap().end_date.as_deref(), Some("2027-01-02"));
+        assert_eq!(until("2026-12-14").unwrap().end_date, None, "one day");
+        assert_eq!(until("").unwrap().end_date, None);
+        assert!(until("2026-12-13").is_err());
+        assert!(until("2026-12-32").is_err());
+    }
+
+    #[test]
+    fn event_repeat_is_checked() {
+        let repeat = |repeat: &str, end: Option<&str>| {
+            EventInput { repeat: Some(repeat.into()), end_date: end.map(Into::into), ..input("x", None) }.validated()
+        };
+        assert_eq!(repeat("yearly", None).unwrap().repeat.as_deref(), Some("yearly"));
+        assert_eq!(repeat("", None).unwrap().repeat, None);
+        assert!(repeat("weekly", None).is_err());
+        // Up to the day before it starts again.
+        assert!(repeat("yearly", Some("2027-12-13")).is_ok());
+        assert!(repeat("yearly", Some("2027-12-14")).is_err());
+        assert!(repeat("", Some("2028-12-14")).is_ok(), "without repeating, any length");
     }
 
     #[test]

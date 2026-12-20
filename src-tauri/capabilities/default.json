@@ -6,6 +6,7 @@
     "calendar",
     "note-*",
     "editor",
+    "overview",
     "tooltip"
   ],
   "permissions": [
