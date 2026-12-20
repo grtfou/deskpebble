@@ -1,6 +1,8 @@
-//! Windows that come and go above everything else, unlike the calendar and
-//! notes on the desktop layer:
+//! Windows that come and go above the desktop layer, where the calendar
+//! and the notes are:
 //! - the event editor: made when a date is clicked, destroyed when closed;
+//! - the event overview: made from the menu, destroyed when closed; an
+//!   ordinary window, so other windows can cover it;
 //! - the hover popup: made on the first hover, then hidden and reused.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,36 +11,51 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
-use crate::model::Event;
+use crate::occurrences::{self, Occurrence};
 use crate::state::AppState;
 use crate::window_manager::CALENDAR;
 
 pub const EDITOR: &str = "editor";
+pub const OVERVIEW: &str = "overview";
 pub const TOOLTIP: &str = "tooltip";
 
-/// Inner size of the editor, logical px. The title bar adds about 28 px.
-const EDITOR_SIZE: (f64, f64) = (320.0, 500.0);
+/// Inner sizes, logical px. The title bar adds about 28 px.
+/// The editor is lower on a screen without that much room; its page scrolls.
+const EDITOR_SIZE: (f64, f64) = (320.0, 660.0);
+const OVERVIEW_SIZE: (f64, f64) = (340.0, 420.0);
+const OVERVIEW_MIN_SIZE: (f64, f64) = (240.0, 160.0);
 const TITLE_BAR: f64 = 28.0;
 
 // ---------------------------------------------------------------- editor
 
-/// Opens the editor for `date` next to the calendar, or, if it is already
-/// open, switches it to `date` and brings it forward.
-pub fn open_editor(app: &AppHandle, date: &str) -> tauri::Result<()> {
+/// What the editor page shows: a day, and the event in the form (none: a
+/// new one).
+#[derive(Clone, Serialize)]
+struct EditorTarget {
+    date: String,
+    id: Option<String>,
+}
+
+/// Opens the editor for `date`, or, if it is already open, switches it to
+/// `date` and brings it forward. It goes next to the calendar; for an event
+/// picked in the overview (`id`), next to the overview.
+pub fn open_editor(app: &AppHandle, date: String, id: Option<String>) -> tauri::Result<()> {
     hide_tooltip(app);
-    let title = editor_title(date);
+    let title = editor_title(&date);
+    let anchor = if id.is_some() { OVERVIEW } else { CALENDAR };
+    let target = EditorTarget { date, id };
     if let Some(window) = app.get_webview_window(EDITOR) {
         window.set_title(&title)?;
-        app.emit_to(EDITOR, "editor-date", date)?;
+        app.emit_to(EDITOR, "editor-open", target)?;
         window.set_focus()?;
         return Ok(());
     }
 
-    // `date` was checked by the caller, so it is plain `YYYY-MM-DD`.
-    let script = format!("window.__EDITOR_DATE__ = {};", serde_json::to_string(date).unwrap_or_default());
+    let size = (EDITOR_SIZE.0, editor_height(app, anchor));
+    let script = format!("window.__EDITOR_OPEN__ = {};", serde_json::to_string(&target)?);
     let window = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App("editor/index.html".into()))
         .title(title)
-        .inner_size(EDITOR_SIZE.0, EDITOR_SIZE.1)
+        .inner_size(size.0, size.1)
         .resizable(false)
         .minimizable(false)
         .maximizable(false)
@@ -46,12 +63,23 @@ pub fn open_editor(app: &AppHandle, date: &str) -> tauri::Result<()> {
         .visible(false)
         .initialization_script(script)
         .build()?;
-    if let Some((x, y)) = editor_position(app) {
+    if let Some((x, y)) = position_beside(app, anchor, size) {
         window.set_position(PhysicalPosition::new(x, y))?;
     }
     window.show()?;
     window.set_focus()?;
     Ok(())
+}
+
+/// The editor's inner height on the screen of the window `label`.
+fn editor_height(app: &AppHandle, label: &str) -> f64 {
+    let monitor = app.get_webview_window(label).and_then(|w| w.current_monitor().ok().flatten());
+    monitor.map_or(EDITOR_SIZE.1, |m| fitting_height(EDITOR_SIZE.1, &Area::of(&m), m.scale_factor()))
+}
+
+/// `height` (logical px), or less so that it fits in `area` with a title bar.
+fn fitting_height(height: f64, area: &Area, scale: f64) -> f64 {
+    height.min(f64::from(area.bottom - area.y) / scale - TITLE_BAR).max(200.0)
 }
 
 /// "2026 年 12 月 14 日的事件"
@@ -63,19 +91,43 @@ fn editor_title(date: &str) -> String {
     }
 }
 
-/// Beside the calendar: on its right, or on its left when the right side
-/// of the screen has no room; kept inside the screen.
-fn editor_position(app: &AppHandle) -> Option<(i32, i32)> {
-    let calendar = app.get_webview_window(CALENDAR)?;
-    let pos = calendar.outer_position().ok()?;
-    let size = calendar.outer_size().ok()?;
-    let monitor = calendar.current_monitor().ok()??;
+/// Where a window of inner size `size` goes beside the window `label`: on
+/// its right, or on its left when the right side of the screen has no
+/// room; kept inside the screen.
+fn position_beside(app: &AppHandle, label: &str, size: (f64, f64)) -> Option<(i32, i32)> {
+    let window = app.get_webview_window(label)?;
+    let pos = window.outer_position().ok()?;
+    let outer = window.outer_size().ok()?;
+    let monitor = window.current_monitor().ok()??;
     let scale = monitor.scale_factor();
     let area = Area::of(&monitor);
-    let editor = ((EDITOR_SIZE.0 * scale) as i32, ((EDITOR_SIZE.1 + TITLE_BAR) * scale) as i32);
+    let size = ((size.0 * scale) as i32, ((size.1 + TITLE_BAR) * scale) as i32);
     let gap = (10.0 * scale) as i32;
-    let anchor = Anchor { x: pos.x, y: pos.y, width: size.width as i32, height: size.height as i32 };
-    Some(beside(&anchor, editor, &area, gap))
+    let anchor = Anchor { x: pos.x, y: pos.y, width: outer.width as i32, height: outer.height as i32 };
+    Some(beside(&anchor, size, &area, gap))
+}
+
+// ---------------------------------------------------------------- overview
+
+/// Opens the list of all events next to the calendar, or brings it
+/// forward if it is already open.
+pub fn open_overview(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(OVERVIEW) {
+        return window.set_focus();
+    }
+    let window = WebviewWindowBuilder::new(app, OVERVIEW, WebviewUrl::App("overview/index.html".into()))
+        .title("事件總覽")
+        .inner_size(OVERVIEW_SIZE.0, OVERVIEW_SIZE.1)
+        .min_inner_size(OVERVIEW_MIN_SIZE.0, OVERVIEW_MIN_SIZE.1)
+        .minimizable(false)
+        .maximizable(false)
+        .visible(false)
+        .build()?;
+    if let Some((x, y)) = position_beside(app, CALENDAR, OVERVIEW_SIZE) {
+        window.set_position(PhysicalPosition::new(x, y))?;
+    }
+    window.show()?;
+    window.set_focus()
 }
 
 // ---------------------------------------------------------------- hover popup
@@ -93,7 +145,7 @@ pub struct CellRect {
 pub struct TooltipContent {
     seq: u64,
     date: String,
-    events: Vec<Event>,
+    events: Vec<Occurrence>,
 }
 
 /// Each show or hide gets a new number, so a late answer from the popup
@@ -107,12 +159,10 @@ pub struct Tooltip {
 /// Flow: Rust sends the content → the page lays it out and reports its
 /// size (`place_tooltip`) → Rust sizes, places and shows the window.
 pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Result<()> {
-    let events: Vec<Event> = {
+    let events = {
         let state = app.state::<AppState>();
         let file = state.events.lock().unwrap();
-        let mut list: Vec<Event> = file.events.iter().filter(|e| e.date == date).cloned().collect();
-        list.sort_by(|a, b| a.time.cmp(&b.time));
-        list
+        occurrences::between(&file.events, date, date)
     };
     if events.is_empty() {
         hide_tooltip(app);
@@ -255,11 +305,11 @@ fn below(cell: &Anchor, (w, h): (i32, i32), area: &Area, gap: i32) -> (i32, i32)
     area.clamp((x, y), (w, h))
 }
 
-/// The editor's corner: right of the calendar, or left of it.
-fn beside(calendar: &Anchor, (w, h): (i32, i32), area: &Area, gap: i32) -> (i32, i32) {
-    let right = calendar.x + calendar.width + gap;
-    let x = if right + w <= area.right { right } else { calendar.x - gap - w };
-    area.clamp((x, calendar.y), (w, h))
+/// The corner of the editor or the overview: right of `anchor`, or left.
+fn beside(anchor: &Anchor, (w, h): (i32, i32), area: &Area, gap: i32) -> (i32, i32) {
+    let right = anchor.x + anchor.width + gap;
+    let x = if right + w <= area.right { right } else { anchor.x - gap - w };
+    area.clamp((x, anchor.y), (w, h))
 }
 
 #[cfg(test)]
@@ -295,6 +345,15 @@ mod tests {
         assert_eq!(beside(&calendar, (320, 458), &SCREEN, 10), (310, 60));
         let right_edge = Anchor { x: 1600, y: 600, width: 260, height: 250 };
         assert_eq!(beside(&right_edge, (320, 458), &SCREEN, 10), (1270, 527));
+    }
+
+    #[test]
+    fn editor_is_lower_on_a_low_screen() {
+        assert_eq!(fitting_height(660.0, &SCREEN, 1.0), 660.0);
+        // 1366 × 768 at 125%, with a 50 px taskbar.
+        let low = Area { x: 0, y: 0, right: 1366, bottom: 718 };
+        let height = fitting_height(660.0, &low, 1.25);
+        assert!(height < 660.0 && (height + TITLE_BAR) * 1.25 <= 718.5, "{height}");
     }
 
     #[test]

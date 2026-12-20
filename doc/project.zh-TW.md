@@ -20,12 +20,14 @@ DeskPebble 是什麼、在這個專案工作的規則，以及程式的架構。
 - 日曆：單月，週日為一週的第一天，左側顯示週數（包含 1 月 1 日的那一週是第 1 週），今天標亮，可切換上一月、下一月，點標題回到本月。固定一套深色外觀，透明度可調。
 - 事件：標題（必填）、時間（選填）、備註（選填）、類別（選填）；一天可以有多筆。
 - 類別：11 個固定類別（重要、假日、旅行、遊玩、派對、醫療、商務、工作、待辦、購物、個人），各自是一個類別顏色的圓形徽章配白色圖案（自己畫的內嵌 SVG）。月曆保留日期數字，把當天第一個類別（依上面的順序）的徽章放在格子右上角，當天還有其他類別時，徽章下方加「+」；事件都沒有類別的日期維持圓點。浮窗和事件編輯視窗在每個事件前面顯示徽章。
+- 連續事件和循環事件；一個事件可以同時是兩者。各只存一筆，每一天都顯示，修改和刪除一律整筆。循環事件從第一年起顯示；設在 2 月 29 日的，其他年份顯示在 2 月 28 日。
+- 事件總覽，從選單開啟：列出每個事件的日期和標題；點事件可以修改，點垃圾桶（要點兩下）可以刪除；不能新增。循環事件獨立一區放最上面（1 月到 12 月），其他事件在下面，依到期日由晚到早。
 - Hover 浮窗：自己做的視窗，不用系統內建的提示；約 0.3 秒後出現。
 - 便條：可以開很多張，一張一個視窗；新便條出現在日曆旁邊（右邊，放不下改左邊、下面、上面；那裡已經有便條就錯開 30 px；一定在日曆所在的螢幕上）；沒有標題欄位（要標題就用粗體）；8 種紙色；粗體和連結（只接受 `http`、`https`、`mailto`）；貼上一律變成純文字；自動存檔；刪除前會先詢問。
 - 共通：鎖定位置；日曆和便條的背景透明度分開設定；系統匣選單（macOS 選單列、Windows 通知區），在日曆上按右鍵也會出現；開機時啟動。沒有設定視窗。
 
 第一版不做：農曆、國定假日、深淺色主題、同步、便條的斜體／底線／清單。
-第二版候選：重複事件、到時間提醒、`.ics` 匯入匯出。
+第二版候選：每月和每週的循環事件、到時間提醒、`.ics` 匯入匯出。
 
 ## 規則
 
@@ -62,6 +64,7 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 | `note-<id>` | 一直開著，一張便條一個 |
 | `tooltip`（hover 浮窗） | 第一次 hover 時建立，之後隱藏、重複使用 |
 | `editor`（事件編輯視窗） | 點日期時建立，關閉就銷毀 |
+| `overview`（事件總覽） | 從選單開啟時建立，關閉就銷毀 |
 
 日曆或便條視窗如果意外被關掉（不是刪除、也不是結束程式），約 2 秒後會自動重建。
 
@@ -71,7 +74,8 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 - 寫檔時先寫進 `*.tmp`，寫到磁碟後再改名蓋過原檔（Windows 上改名失敗會重試，最多 0.2 秒）。
 - 每次啟動後第一次寫檔前，先把原檔複製成 `*.bak`。讀不了的檔案改名成 `*.broken-<時間>` 保留，改用 `.bak`。
 - 位置：`x`、`y` 是實體像素；`width`、`height` 是邏輯像素。日期是本地日期字串，不做時區換算。
-- `events.json` 是第 2 版：每個事件有 `category`（類別代號，或 `null`）。讀到第 1 版的檔案時會先升級。舊版 DeskPebble 不接受第 2 版的檔案（會把它另存成 `*.broken-<時間>`，改用 `.bak`）。
+- `events.json` 是第 3 版：第 2 版加入 `category`（類別代號，或 `null`），第 3 版加入 `endDate`（最後一天，或 `null`）和 `repeat`（`"yearly"`，或 `null`）；`date` 是第一天。讀到較舊的檔案時會先升級。舊版 DeskPebble 不接受較新的檔案（會把它另存成 `*.broken-<時間>`，改用 `.bak`）。
+- 事件顯示在哪些天，只由 `occurrences.rs` 計算；月曆、編輯視窗的列表和浮窗都問它。
 - 視窗的標題列如果不在任何螢幕上（例如外接螢幕拔掉了），啟動時和按「顯示全部」時會移回主螢幕。
 
 **便條格式。** Markdown 的一部分：`**粗體**`、`[文字](網址)`、單獨的網址顯示成連結、換行，以及跳脫字元 `\*`、`\[`、`\]`、`\\`。編輯區是 `contenteditable`；`src/shared/markdown.ts` 把 DOM 整理成「一行行的文字片段」，所以 WebKit（macOS）和 Chromium（Windows）存出來的內容一樣。
@@ -83,16 +87,18 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 **程式碼結構**
 
 ```
-src/                前端，一個視窗一個資料夾：calendar/ note/ editor/ tooltip/
-src/shared/         api.ts（command）、dates.ts（月曆格、週數）、
+src/                前端，一個視窗一個資料夾：calendar/ note/ editor/ overview/ tooltip/
+src/shared/         api.ts（command）、dates.ts（月曆格、週數、日期範圍）、
                     markdown.ts（便條格式）、frame.ts（拖曳、調整大小、鎖定的介面）、
                     categories.ts（事件類別：名稱、顏色、SVG 徽章）、
                     errors.ts、theme.css
 src-tauri/src/      main.rs（啟動、外掛）、model.rs（資料結構、輸入檢查）、
+                    occurrences.rs（事件顯示在哪些天、總覽的順序）、
                     state.rs（記憶體中的資料）、store.rs（JSON 檔）、commands.rs、
                     window_manager.rs（日曆和便條視窗、位置、鎖定）、
-                    popups.rs（事件編輯視窗、hover 浮窗）、tray.rs、
+                    popups.rs（事件編輯視窗、事件總覽、hover 浮窗）、tray.rs、
                     applog.rs（紀錄檔）、desktop/（mod.rs、macos.rs、win.rs）
+src-tauri/Info.plist  macOS：宣告 App 是繁體中文，系統提供的部分（日期選擇器）才會顯示中文
 tests/              前端單元測試（Node 內建的測試工具）
 scripts/            measure-mem.sh ＋ memreport.swift（macOS）、measure-mem.ps1（Windows）
 doc/                project.md、handoff.md（給 AI 看），每份都附 .zh-TW.md 中文版
@@ -125,6 +131,6 @@ scripts/measure-mem.sh deskpebble 60    # macOS：量 60 秒的記憶體和 CPU
 下列每份文件都另有繁體中文版（`name.zh-TW.md`）。這些文件原本用中文寫成，英文版在 2026-12-15 補上。
 
 - README.md：DeskPebble 是什麼、下列文件的連結、開發者指令。
-- docs/implementation-plan.md：完整設計、決策紀錄、手動測試清單（附錄 A 是 macOS、B 是 Windows），以及每個階段的結果（附錄 C～I）。
+- docs/implementation-plan.md：完整設計、決策紀錄、手動測試清單（附錄 A 是 macOS、B 是 Windows），以及每個階段的結果（附錄 C～K）。
 - docs/windows-build.md：在 Windows 10 上編譯、測試和回報的步驟。
 - docs/guide/：入門教學（using.md、build-mac.md、build-windows.md）。

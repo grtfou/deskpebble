@@ -5,6 +5,7 @@ mod applog;
 mod commands;
 mod desktop;
 mod model;
+mod occurrences;
 mod popups;
 mod state;
 mod store;
@@ -32,6 +33,7 @@ fn main() {
             commands::set_locked,
             commands::show_calendar_menu,
             commands::list_events,
+            commands::list_all_events,
             commands::save_event,
             commands::delete_event,
             commands::get_note,

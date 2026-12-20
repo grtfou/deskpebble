@@ -1,14 +1,14 @@
 import "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, type EventItem } from "../shared/api";
+import { api, type EditorTarget, type Occurrence } from "../shared/api";
 import { CATEGORIES, badge, findCategory } from "../shared/categories";
-import { dayHeading, fromIso, isoDate } from "../shared/dates";
+import { addDays, dayHeading, fromIso, isoDate, shortRange, spanText } from "../shared/dates";
 
 declare global {
   interface Window {
     /** Set by the app when it opens this window (`popups::open_editor`). */
-    __EDITOR_DATE__?: string;
+    __EDITOR_OPEN__?: EditorTarget;
   }
 }
 
@@ -18,14 +18,22 @@ const list = $<HTMLUListElement>("list");
 const empty = $("empty");
 const formTitle = $("form-title");
 const titleInput = $<HTMLInputElement>("title");
+const startInput = $<HTMLInputElement>("start");
+const multiBox = $<HTMLInputElement>("multi");
+const endRow = $("end-row");
+const endInput = $<HTMLInputElement>("end");
+const yearlyBox = $<HTMLInputElement>("yearly");
 const timeInput = $<HTMLInputElement>("time");
 const noteInput = $<HTMLTextAreaElement>("note");
 const categoryBox = $("categories");
+const wholeHint = $("whole");
 const errorBox = $("error");
 const deleteButton = $<HTMLButtonElement>("delete");
 
-let date = window.__EDITOR_DATE__ ?? isoDate(new Date());
-let events: EventItem[] = [];
+const opened = window.__EDITOR_OPEN__ ?? { date: isoDate(new Date()), id: null };
+/** The day whose events are listed. */
+let date = opened.date;
+let events: Occurrence[] = [];
 /** Id of the event in the form, or null for a new one. */
 let editing: string | null = null;
 
@@ -72,12 +80,52 @@ function chosenCategory(): string | null {
   return categoryInputs.find((i) => i.checked)?.value || null;
 }
 
-async function load(day: string, keepForm = false): Promise<void> {
-  if (day !== date) keepForm = false;
+// ---- multi-day: the end date shows only while the box is ticked
+
+function setEnd(end: string | null): void {
+  multiBox.checked = end !== null;
+  endInput.value = end ?? "";
+  showEnd();
+}
+
+function showEnd(): void {
+  endRow.hidden = !multiBox.checked;
+  // The picker then offers no day before the start.
+  endInput.min = startInput.value;
+}
+
+multiBox.addEventListener("change", () => {
+  // A first guess: the day after the start.
+  if (multiBox.checked && !endInput.value && startInput.value) endInput.value = addDays(startInput.value, 1);
+  showEnd();
+  if (multiBox.checked) endInput.focus();
+});
+startInput.addEventListener("change", showEnd);
+
+/** Counts the loads: an answer that comes after a newer load is dropped. */
+let loading = 0;
+
+/** Lists the events of `day`, with event `id` in the form, or a new one. */
+async function load(day: string, id: string | null = null): Promise<void> {
+  const ticket = ++loading;
   date = day;
   heading.textContent = dayHeading(fromIso(day));
-  events = await api.listEvents(day, day);
-  if (!keepForm || (editing && !events.some((e) => e.id === editing))) startNew();
+  const found = await api.listEvents(day, day);
+  if (ticket !== loading) return;
+  events = found;
+  const chosen = events.find((e) => e.id === id);
+  if (chosen) edit(chosen);
+  else startNew();
+}
+
+/** The data changed (here or in another window): lists the day again and
+ *  keeps the form, unless its event is gone from this day. */
+async function refresh(): Promise<void> {
+  const ticket = loading;
+  const found = await api.listEvents(date, date);
+  if (ticket !== loading) return; // that load brings the new data itself
+  events = found;
+  if (editing && !events.some((e) => e.id === editing)) startNew();
   else renderList();
 }
 
@@ -97,6 +145,13 @@ function renderList(): void {
       what.className = "what";
       what.textContent = e.title;
       li.append(mark, when, what);
+      const spanLabel = spanText(e);
+      if (spanLabel) {
+        const span = document.createElement("span");
+        span.className = "span";
+        span.textContent = spanLabel;
+        li.append(span);
+      }
       li.addEventListener("click", () => edit(e));
       return li;
     }),
@@ -104,9 +159,16 @@ function renderList(): void {
   empty.hidden = events.length > 0;
 }
 
-function edit(e: EventItem): void {
+function edit(e: Occurrence): void {
   editing = e.id;
   titleInput.value = e.title;
+  // The stored dates, not this showing's: the day clicked may be in the
+  // middle of the event, or in a later year.
+  startInput.value = e.date;
+  setEnd(e.endDate);
+  yearlyBox.checked = e.repeat === "yearly";
+  wholeHint.textContent = wholeText(e);
+  wholeHint.hidden = !wholeHint.textContent;
   timeInput.value = e.time ?? "";
   noteInput.value = e.note ?? "";
   setCategory(e.category);
@@ -118,9 +180,20 @@ function edit(e: EventItem): void {
   titleInput.focus();
 }
 
+/** What saving and deleting affect, for an event of more than one day. */
+function wholeText(e: Occurrence): string {
+  const days = e.endDate ? shortRange(e.date, e.endDate) : "";
+  if (e.repeat === "yearly") return `儲存和刪除會套用到每一年${days ? `的 ${days}` : ""}。`;
+  return days ? `儲存和刪除會套用到整段 ${days}。` : "";
+}
+
 function startNew(): void {
   editing = null;
   titleInput.value = "";
+  startInput.value = date;
+  setEnd(null);
+  yearlyBox.checked = false;
+  wholeHint.hidden = true;
   timeInput.value = "";
   noteInput.value = "";
   setCategory(null);
@@ -134,16 +207,31 @@ function startNew(): void {
 
 async function save(): Promise<void> {
   errorBox.textContent = "";
+  // An incomplete date has no value.
+  if (!startInput.value) {
+    errorBox.textContent = "請選擇開始日";
+    return;
+  }
+  if (multiBox.checked && !endInput.value) {
+    errorBox.textContent = "請選擇結束日";
+    return;
+  }
+  const day = date;
   try {
-    await api.saveEvent({
+    const saved = await api.saveEvent({
       id: editing,
-      date,
+      date: startInput.value,
+      endDate: multiBox.checked ? endInput.value : null,
+      repeat: yearlyBox.checked ? "yearly" : null,
       time: timeInput.value || null,
       title: titleInput.value,
       note: noteInput.value || null,
       category: chosenCategory(),
     });
-    await load(date);
+    if (date !== day) return; // another day was opened meanwhile
+    await load(day);
+    // Moved to other days: show it there (this also renames the window).
+    if (date === day && !events.some((e) => e.id === saved.id)) await api.openEditor(saved.date);
   } catch (err) {
     errorBox.textContent = String(err);
   }
@@ -178,7 +266,7 @@ $("close").addEventListener("click", close);
 const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229;
 
 // Enter saves (in the note it is a line break); Esc closes.
-for (const input of [titleInput, timeInput]) {
+for (const input of [titleInput, startInput, endInput, timeInput]) {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !composing(e)) {
       e.preventDefault();
@@ -187,10 +275,14 @@ for (const input of [titleInput, timeInput]) {
   });
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !composing(e)) close();
+  if (e.key !== "Escape" || composing(e)) return;
+  // In a date field, Esc only leaves the field (and its picker).
+  const field = [startInput, endInput].find((input) => input === document.activeElement);
+  if (field) field.blur();
+  else close();
 });
 
-void listen<string>("editor-date", (e) => void load(e.payload));
-void listen("events-changed", () => void load(date, true));
+void listen<EditorTarget>("editor-open", (e) => void load(e.payload.date, e.payload.id));
+void listen("events-changed", () => void refresh());
 
-void load(date);
+void load(date, opened.id);

@@ -10,7 +10,13 @@ export interface Settings {
 /** Mirrors `model::Event`. */
 export interface EventItem {
   id: string;
+  /** The (first) day. */
   date: string;
+  /** The last day of a multi-day event (included), or null. */
+  endDate: string | null;
+  /** "yearly" or null. */
+  repeat: string | null;
+  /** On each day of the event; null for all day. */
   time: string | null;
   title: string;
   note: string | null;
@@ -18,9 +24,18 @@ export interface EventItem {
   category: string | null;
 }
 
+/** Mirrors `occurrences::Occurrence`: one showing of an event. */
+export interface Occurrence extends EventItem {
+  /** First and last day of this showing (this year's, for a yearly event). */
+  start: string;
+  end: string;
+}
+
 export interface EventInput {
   id: string | null;
   date: string;
+  endDate: string | null;
+  repeat: string | null;
   time: string | null;
   title: string;
   note: string | null;
@@ -37,7 +52,14 @@ export interface CellRect {
 export interface TooltipContent {
   seq: number;
   date: string;
-  events: EventItem[];
+  events: Occurrence[];
+}
+
+/** Mirrors `popups::EditorTarget`: a day, and the event in the form (null:
+ *  a new one). */
+export interface EditorTarget {
+  date: string;
+  id: string | null;
 }
 
 export interface NoteView {
@@ -54,10 +76,12 @@ export const api = {
   saveNoteContent: (id: string, content: string) => invoke<void>("save_note_content", { id, content }),
   showNoteMenu: (id: string, inLink: boolean) => invoke<void>("show_note_menu", { id, inLink }),
   openLink: (url: string) => invoke<void>("open_link", { url }),
-  listEvents: (from: string, to: string) => invoke<EventItem[]>("list_events", { from, to }),
+  listEvents: (from: string, to: string) => invoke<Occurrence[]>("list_events", { from, to }),
+  /** Every event once, in the order of the overview. */
+  listAllEvents: () => invoke<EventItem[]>("list_all_events"),
   saveEvent: (event: EventInput) => invoke<EventItem>("save_event", { event }),
   deleteEvent: (id: string) => invoke<void>("delete_event", { id }),
-  openEditor: (date: string) => invoke<void>("open_editor", { date }),
+  openEditor: (date: string, id: string | null = null) => invoke<void>("open_editor", { date, id }),
   showTooltip: (date: string, cell: CellRect) => invoke<void>("show_tooltip", { date, cell }),
   hideTooltip: () => invoke<void>("hide_tooltip"),
   tooltipReady: () => invoke<TooltipContent | null>("tooltip_ready"),

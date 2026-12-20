@@ -20,12 +20,14 @@ Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no sig
 - Calendar: one month, weeks start on Sunday, week numbers on the left (the week that holds 1 January is week 1), today highlighted, previous and next month, click the title to go back to this month. One fixed dark look; opacity can be changed.
 - Events: title (required), time (optional), note (optional), category (optional); several per day.
 - Categories: 11 fixed ones (重要 important, 假日 holiday, 旅行 travel, 遊玩 fun, 派對 party, 醫療 medical, 商務 business, 工作 work, 待辦 to do, 購物 shopping, 個人 personal), each a round badge in its own color with a white drawing (our own inline SVG). The calendar keeps the day number and puts the badge of the day's first category (in that order) in the cell's top-right corner, with "+" under it when the day has more; days whose events have no category keep the dot. The hover popup and the event editor show the badge in front of each event.
+- Multi-day events (連續事件) and yearly events (循環事件); an event can be both. Each is stored once, shows on all its days, and is always changed or deleted as a whole. A yearly event shows from its first year on; one on 29 February shows on 28 February in other years.
+- Event overview (事件總覽), from the menu: date and title of every event; click one to edit it, or its trash can (two clicks) to delete it; no adding. Yearly events are in their own section at the top (January to December), the others below by end date, latest first.
 - Hover popup: our own window, not the native tooltip; appears after about 0.3 s.
 - Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave; asks before deleting.
 - Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login. No settings window.
 
 Not in v1: lunar calendar, public holidays, light/dark themes, sync, italics/underline/lists in notes.
-Candidates for v2: recurring events, reminders, `.ics` import and export.
+Candidates for v2: monthly and weekly recurring events, reminders, `.ics` import and export.
 
 ## Rules
 
@@ -62,6 +64,7 @@ Tauri 2 (Rust) + TypeScript + Vite. No frontend framework, because every window 
 | `note-<id>` | always open, one per note |
 | `tooltip` (hover popup) | made on the first hover, then hidden and reused |
 | `editor` (event editor) | made when a date is clicked, destroyed when closed |
+| `overview` (event overview) | made from the menu, destroyed when closed |
 
 A calendar or note window that closes by accident (not deleted, not quitting) is rebuilt after about 2 s.
 
@@ -71,7 +74,8 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 - Writes go to `*.tmp`, are flushed to disk, then renamed over the file (on Windows the rename is retried for up to 0.2 s).
 - Before the first write after each launch, the file is copied to `*.bak`. A file that cannot be read is kept as `*.broken-<time>`, and the `.bak` is used.
 - Positions: `x`, `y` in physical pixels; `width`, `height` in logical pixels. Dates are local date strings, with no time zones.
-- `events.json` is at version 2: each event has `category` (a category id, or `null`). Version 1 files are upgraded when read. An older DeskPebble refuses a version 2 file (it keeps it as `*.broken-<time>` and uses the `.bak`).
+- `events.json` is at version 3: version 2 added `category` (a category id, or `null`), version 3 `endDate` (last day, or `null`) and `repeat` (`"yearly"`, or `null`); `date` is the first day. Older files are upgraded when read. An older DeskPebble refuses a newer file (it keeps it as `*.broken-<time>` and uses the `.bak`).
+- Only `occurrences.rs` works out on which days an event shows; the calendar, the editor's list and the popup all ask it.
 - A window whose title bar is off every screen (for example, an unplugged monitor) moves back to the main screen at launch and on "Show all".
 
 **Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, and the escapes `\*`, `\[`, `\]`, `\\`. The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
@@ -83,16 +87,18 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 **Source layout**
 
 ```
-src/                frontend, one folder per window: calendar/ note/ editor/ tooltip/
-src/shared/         api.ts (commands), dates.ts (month grid, week numbers),
+src/                frontend, one folder per window: calendar/ note/ editor/ overview/ tooltip/
+src/shared/         api.ts (commands), dates.ts (month grid, week numbers, ranges),
                     markdown.ts (note format), frame.ts (drag, resize, lock UI),
                     categories.ts (event categories: names, colors, SVG badges),
                     errors.ts, theme.css
 src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input checks),
+                    occurrences.rs (days an event shows on, overview order),
                     state.rs (data in memory), store.rs (JSON files), commands.rs,
                     window_manager.rs (calendar and note windows, positions, lock),
-                    popups.rs (event editor, hover popup), tray.rs,
+                    popups.rs (event editor, event overview, hover popup), tray.rs,
                     applog.rs (log file), desktop/ (mod.rs, macos.rs, win.rs)
+src-tauri/Info.plist  macOS: declares Traditional Chinese, so system parts (the date picker) use it
 tests/              frontend unit tests (Node's built-in test runner)
 scripts/            measure-mem.sh + memreport.swift (macOS), measure-mem.ps1 (Windows)
 doc/                project.md, handoff.md (for AI agents), each with a .zh-TW.md copy
@@ -125,6 +131,6 @@ scripts/measure-mem.sh deskpebble 60    # macOS: memory and CPU over 60 s
 Each one also has a Traditional Chinese copy (`name.zh-TW.md`). They were first written in Chinese; the English versions were added on 2026-12-15.
 
 - README.md: what DeskPebble is, links to the documents below, developer commands.
-- docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase (appendices C–I).
+- docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase (appendices C–K).
 - docs/windows-build.md: steps to build, test and report on Windows 10.
 - docs/guide/: beginner guides (using.md, build-mac.md, build-windows.md).

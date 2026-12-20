@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). The full code review is in appendix I; beginner guides are in `docs/guide/`.
+> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented (2026-12-20, appendix K) and awaits your confirmation. The full code review is in appendix I; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -21,7 +21,8 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 - The title bar switches to the previous or next month; clicking the title goes back to this month.
 - Clicking a date opens the event editor, where you can add, change and delete events; a day can have several.
 - Dates with events show a small mark (a dot, or the badge of a category); resting the mouse on one for about 0.3 s pops up that day's list of events.
-- Event fields: title (required), time (optional), note (optional), category (optional; added in phase 6).
+- Event fields: title (required), time (optional), note (optional), category (optional; added in phase 6). An event can last several days or come back every year (phase 7).
+- The event overview lists every event, to open or delete (phase 7).
 
 **Sticky notes**
 - Any number of notes, each its own window; **no title field**: use bold if you need a title.
@@ -45,7 +46,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 - Light and dark themes (one fixed look)
 - Sync, code signing, notarization, public release
 - Italics, underline and lists in notes
-- Recurring events, reminders at a set time (v2 candidates)
+- Monthly and weekly recurring events, reminders at a set time (v2 candidates)
 
 ---
 
@@ -62,6 +63,11 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Calendar right-click menu | The same menu as the tray icon's, with every item. It replaces the WebView's own menu; its "Reload" is not kept, since reloading the calendar page brings nothing new (the data is on the Rust side and the page redraws itself) | You chose this |
 | Where a new note appears | Beside the calendar, on the calendar's screen: right of it, else left, below, above. If a note is already there, the new one moves 30 px down and away from the calendar | You asked for this; the order and the 30 px step are defaults |
 | Calendar default size | 190 × 180, the size you use every day (was about 260 × 250; changed 2026-12-16) | You decided |
+| Multi-day events (連續事件) | A checkbox when adding an event: the clicked date is the start, and an end date is set. One record for the whole range, shown on every day of it | You asked for this (2026-12-20) |
+| Yearly events (循環事件) | A checkbox when adding an event: the event comes back every year on the same date. One record for all years | You asked for this (2026-12-20) |
+| Changing or deleting a multi-day or yearly event | Always the whole record: every day, every year. No exceptions for one day or one year | You chose this (2026-12-20) |
+| A yearly event on 29 February | Shown on 28 February in years without a 29th | You chose this (2026-12-20) |
+| Event overview (事件總覽) | Opened from the calendar's right-click menu. Lists only the date and the title; clicking an event opens it for changing; a trash can beside each event deletes it. No adding there. Yearly events have their own section at the top; the others are sorted by end date, latest first | You chose this (2026-12-20) |
 | Lunar calendar / public holidays | Not done | You confirmed |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
@@ -86,12 +92,13 @@ DeskPebble main program (Rust): data, tray, window management, platform settings
  ├─ calendar        calendar window (always open)
  ├─ note-<id> × N   note windows (always open, one per note)
  ├─ tooltip         hover popup (made on the first hover, then hidden and reused)
- └─ editor          event editor (made when a date is clicked, destroyed when closed)
+ ├─ editor          event editor (made when a date is clicked, destroyed when closed)
+ └─ overview        event overview (made from the menu, destroyed when closed)
 ```
 
 Each window is a WebView, that is, a separate web process. Measured on this Mac, each extra window adds about 8.5 MB. So:
 - **Only the calendar and the notes stay open.**
-- The editor is destroyed after use, giving the memory back.
+- The editor and the overview are destroyed after use, giving the memory back.
 - The popup is made only once and reused, so a hover doesn't start a new process each time (which would be slow).
 
 ### 3.2 Data flow
@@ -102,9 +109,10 @@ Each window is a WebView, that is, a separate web process. Measured on this Mac,
 
 | Command | Purpose |
 |---|---|
-| `list_events(from, to)` | Get the events in a date range (both ends included); the calendar passes the first and last day of its grid |
+| `list_events(from, to)` | Get what shows in a date range (both ends included), each event with the first and last day of that showing; the calendar passes the first and last day of its grid |
+| `list_all_events()` | Every event once, in the overview's order |
 | `save_event(event)` / `delete_event(id)` | Add, change, delete events |
-| `open_editor(date)` | Open or focus the event editor |
+| `open_editor(date, id)` | Open or focus the event editor, with event `id` in the form (`null`: a new event) |
 | `show_tooltip(date, rect)` / `hide_tooltip()` | Show or hide the hover popup |
 | `tooltip_ready()` / `place_tooltip(seq, w, h)` | The popup page gets its content after it loads; after layout it reports its size, and Rust positions and shows it |
 | `create_note()` / `show_note_menu(id, inLink)` | Add a note; show a note's right-click menu (bold, links, paper color, new and delete all go through the menu) |
@@ -130,12 +138,15 @@ deskpebble/
 │  ├─ calendar/  index.html main.ts calendar.css
 │  ├─ note/      index.html main.ts note.css
 │  ├─ editor/    index.html main.ts editor.css
+│  ├─ overview/  index.html main.ts overview.css
 │  └─ tooltip/   index.html main.ts tooltip.css
 ├─ src-tauri/
 │  ├─ Cargo.toml / tauri.conf.json / capabilities/default.json / icons/
+│  ├─ Info.plist                 macOS: the app's language, so system parts are in Chinese
 │  └─ src/
 │     ├─ main.rs                 startup, plugin registration
 │     ├─ model.rs                data types, input checks
+│     ├─ occurrences.rs          on which days an event shows; the overview's order
 │     ├─ state.rs                the only copy of the data, in memory; saves on change
 │     ├─ store.rs                JSON read/write, atomic writes, backups, version upgrades
 │     ├─ commands.rs             commands the frontend calls
@@ -173,18 +184,20 @@ Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
 `events.json`
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "events": [
-    { "id": "7f3c…", "date": "2026-12-14", "time": "14:30",
+    { "id": "7f3c…", "date": "2026-12-14", "endDate": null, "repeat": null, "time": "14:30",
       "title": "Dentist", "note": "Bring the health insurance card", "category": "medical",
       "createdAt": "2026-12-14T05:30:00Z", "updatedAt": "2026-12-14T05:30:00Z" }
   ]
 }
 ```
-- `date` is a local date string, with no time zone conversion.
-- `time`, `note` and `category` can be `null`.
+- `date` is the (first) day, a local date string, with no time zone conversion.
+- `endDate` is the last day of a multi-day event (included), or `null` for one day. `repeat` is `"yearly"` or `null`. Such an event is stored once; `occurrences.rs` works out its days.
+- `time`, `note` and `category` can be `null`. The time counts for every day of the event.
 - `category` is one of `important`, `holiday`, `travel`, `fun`, `party`, `medical`, `business`, `work`, `todo`, `shopping`, `personal` (`EVENT_CATEGORIES` in `model.rs`; names, colors and icons in `src/shared/categories.ts`). Saving checks it. An unknown id already in the file is kept when the file is read and shown as no category; saving that event from the editor clears it.
 - Version 2 added `category`. A version 1 file is upgraded when it is read (each event gets `"category": null`) and written as version 2 on the next save; the `.bak` of that launch still holds version 1. An older DeskPebble refuses a version 2 file: it keeps the file as `.broken-<time>` and uses the backup, so don't go back to an older build with real data.
+- Version 3 (phase 7) added `endDate` and `repeat`, upgraded in the same way (both `null`); a build from before phase 7 refuses a version 3 file.
 
 `notes.json`
 ```json
@@ -330,6 +343,7 @@ Only these:
 - **Event marks** (phase 6):
   - a day whose events have no category: a small yellow dot under the number (white on today);
   - a day with events of some category: the number stays, and the round badge of its first category (in the order of the decision log) sits in the cell's top-right corner, 0.8 of the font size, clear of the number's circle; "+" under the badge means the day has more categories. The dot is left out, since the badge already shows there are events.
+- **Multi-day and yearly events** (phase 7): every day of the event has the normal mark, also in the months it runs into.
 - **Day change**:
   - A timer is set for the next midnight, but waits at most 1 hour each time (at most 24 very light checks a day). This is because the browser delays timers while the computer sleeps or the window is covered, which could miss the day change.
   - Moving the mouse into the calendar also checks once.
@@ -340,10 +354,13 @@ Only these:
 - A normal small window with a title bar, kept on top while open.
 - Contents:
   - At the top, all of that day's events (sorted by time); click one to edit it.
-  - Below, a form: title, time (HH:mm, may be empty), category, note.
+  - Below, a form: title, start date (filled with the clicked date), "連續事件" (multi-day event) with its end date, "循環事件（每年）" (yearly event), time (HH:mm, may be empty), category, note.
+  - Multi-day and yearly events show their range and "每年" (every year) in the day's list; while one is in the form, a line says that saving and deleting change the whole event.
   - Category: "無" (none) and the 11 categories as small buttons (badge and name), two rows of six; one click chooses. The day's list shows each event's badge in front of its time.
   - Buttons: "Save", "Delete", "Close". "Delete" needs two clicks: the first turns it into "Really delete?", and a second click within 3 seconds deletes.
-- Shortcuts: Enter saves (Enter in the note field starts a new line), Esc closes.
+- Shortcuts: Enter saves (Enter in the note field starts a new line), Esc closes (in a date field it first leaves the field).
+- Saving an event with dates that no longer include the day on view switches the editor to the event's start date.
+- Size 320 × 660 (500 high until phase 7); lower on a screen without that much room, and then the page scrolls.
 - The window is destroyed when closed.
 
 ### 5.3 Hover popup
@@ -352,7 +369,8 @@ Only these:
 - Contents:
   - a date heading, for example "12 月 14 日（日）" (Sun, 14 December);
   - the list of events: the time plus a bold title, with the note in small text below, at most about 6 lines;
-  - an event with a category has its badge in front (14 px); when any event shown has one, every row keeps room for a badge, so the titles line up.
+  - an event with a category has its badge in front (14 px); when any event shown has one, every row keeps room for a badge, so the titles line up;
+  - a multi-day or yearly event has its range and "每年" (every year) in small text under the title.
 - Appears below and to the right of the date cell by default; flips to the other side if it would go past the screen's usable area.
 - Doesn't take focus, and the mouse passes through it; like the calendar, it appears on every desktop Space.
 - macOS: while the app is in the background, WebKit tracks the mouse only when the system shows classic scroll bars (a mouse is connected); with only a trackpad, the calendar gets no hover when it isn't in front. So an always-active mouse-tracking area is added, and repeated move events are passed on only once.
@@ -382,6 +400,7 @@ Only these:
 
 ```
 New note
+Event overview…
 ──────────
 ✓ Lock position
 Hide all / Show all
@@ -399,7 +418,16 @@ On quit:
 2. wait at most 0.3 s;
 3. quit.
 
-### 5.6 Visual style
+### 5.6 Event overview
+
+- "事件總覽…" (Event overview…) in the menu opens it beside the calendar, 340 × 420, resizable (at least 240 × 160). An ordinary window: other windows can cover it, and choosing the menu item again brings it to the front. Esc closes it.
+- Two sections, each shown only when it has events:
+  - "每年循環" (every year): January to December, as "03/05" or "12/24–12/31";
+  - "一般事件" (other events): by end date, latest first, as "2026/12/22", "2026/12/24–12/31" or "2026/12/30–2027/01/02". On the same end date: all-day events, then the later time first.
+- Each row has the date, the title and a trash can. Clicking the row opens the event in the editor, beside the overview. The trash can asks first ("確定刪除？", Really delete?) and deletes on a second click within 3 seconds.
+- It can't add events. It redraws when the events change.
+
+### 5.7 Visual style
 
 - **Calendar**: dark semi-transparent background (about `rgba(25,25,25,α)`), white text, small rounded corners, a thin shadow. Opacity applies only to the background; the text stays clear.
 - **Fonts**:
@@ -500,8 +528,69 @@ After each phase I report the results; the next phase starts after you confirm.
 - Event categories: data (`events.json` version 2), editor, hover popup and calendar marks (3.5, 5.1–5.3).
 - **Done when**: the Rust and frontend tests pass, and you confirm both in the real app (appendix J).
 
+### Phase 7: multi-day events, yearly events, event overview (2026-12-20)
+
+You approved this plan on 2026-12-20. Results are in appendix K.
+
+**Data** (`events.json` version 3)
+- Each event gets two fields; `date` is now the start date:
+  - `endDate`: the last day, included (`YYYY-MM-DD`), or `null` for a one-day event;
+  - `repeat`: `"yearly"` or `null` (text, so monthly or weekly can be added later without another format change).
+- A version 2 file is upgraded when it is read: both fields are `null`.
+- Checks when saving: the end date is not before the start date; a yearly event ends before its next year's start, so it never overlaps itself. An end date equal to the start date is saved as `null`.
+- An event can be both multi-day and yearly (a holiday from 24 to 31 December, every year), also across New Year.
+
+**Working out the days** (`src-tauri/src/occurrences.rs`, new)
+- One function turns an event and a date range into the start and end dates that touch the range. The calendar, the day's list in the editor and the hover popup all use it, so they always agree.
+- A yearly event shows from the year of its start date on, not before.
+- `list_events(from, to)` returns each event with the dates of that occurrence; the calendar page marks every day in between. `list_all_events()` (new) returns every event once, sorted for the overview.
+
+**Event editor**
+```
+標題  [聖誕連假            ]
+開始日 [2026/12/24]            (start date; filled with the clicked date)
+☑ 連續事件   結束日 [2026/12/31]   (multi-day; end date, shown only when checked)
+☐ 循環事件（每年）               (yearly)
+時間  [     ] 留空表示整天
+類別  …
+備註  …
+```
+- The start date can be changed. Opening an event from a day in the middle of its range, or from a later year, keeps its stored start date when it is saved.
+- The time of a multi-day event applies to every day.
+- For a multi-day or yearly event, the form says that saving and deleting change the whole event.
+- `open_editor(date, id?)`: with an id, the editor opens with that event selected.
+
+**Calendar and hover popup**
+- Every day of a multi-day event has the normal mark (dot or badge); the marks' rules don't change.
+- The popup and the day's list show the range ("12/24–12/31") and "每年" (every year) beside such events.
+
+**Event overview** (new window `overview`)
+```
+┌ 事件總覽 ──────────────────┐
+│ 每年循環                      │   (every year)
+│ 03/05          媽媽生日   🗑 │
+│ 一般事件                      │   (other events)
+│ 2026/12/24–12/31 聖誕連假  🗑 │
+│ 2026/12/22     牙醫       🗑 │
+└────────────────────────┘
+```
+- Opened with "事件總覽…" (Event overview…) in the calendar's right-click menu. The tray icon has the same menu, so it is there too.
+- Yearly events at the top, January to December; the others by end date, latest first, past events included.
+- Clicking an event opens the event editor with that event selected.
+- The trash can needs two clicks, like "刪除" (Delete) in the editor: the first turns it into "確定刪除？" (Really delete?), a second within 3 seconds deletes. There is no undo.
+- A normal window (not always on top), resizable; made when opened and destroyed when closed, so it costs no memory while closed. Opening it again brings it to the front. Esc closes it. It redraws when events change.
+
+**Steps**: (1) data, checks, upgrade and `occurrences.rs`, with tests; (2) calendar and popup; (3) editor; (4) overview window and menu item; (5) tests, a test build with a test folder, documents.
+
+**Tests**
+- Rust: the upgrade from version 2; the checks; occurrences (one day, a range, ranges that only touch the edge of the month, yearly, across New Year, 29 February, before the first year); the overview's order.
+- Frontend: spreading occurrences over days; the date text of a range.
+- Real app (you): the menu item, since AI tools cannot open native menus; then adding, changing and deleting both kinds of events.
+
+**Done when**: the Rust and frontend tests pass, and you confirm the three features in the real app.
+
 ### Later (v2 candidates)
-Recurring events (yearly, monthly, weekly), reminders at a set time, .ics import and export.
+Monthly and weekly recurring events, reminders at a set time, .ics import and export.
 
 ---
 
@@ -581,6 +670,8 @@ Recurring events (yearly, monthly, weekly), reminders at a set time, .ics import
 
 **Calendar**
 - [ ] Adding, changing and deleting events; the popup works
+- [ ] Multi-day and yearly events: the date fields and their picker, marks on every day; everything in the 320 × 660 editor is visible, or can be scrolled to on a low screen
+- [ ] "事件總覽…" (Event overview…) opens from both menus; changing and deleting from it; choosing it again brings the window to the front
 
 **All-day use and resources**
 - [ ] Start at login; input typed just before quitting isn't lost
@@ -784,6 +875,9 @@ Same process, same setup (calendar + 1 note). Start: the "After 29 hours" column
 - Same process since 2026-12-16 05:46:25; no data changed since 2026-12-17 01:08 (left idle); no error in the log.
 - Result: passed. While idle the main program grew only 0.9 MB (heap in use +0.4 MB); the total moved by +2.2 MB, spread over the WebKit processes, one of which shrank by 1.0 MB, so it follows the system's memory pressure rather than a leak. The first run's larger growth came from use (a new note, menus).
 
+### Four days of normal use (the same process, to 2026-12-20 16:37)
+- After 4 days 11 hours: 78.9 MB for 5 processes (main program 38.0, GPU 13.1, WebContent 13.4 and 11.3, Networking 3.1), CPU 0.04%. That is 2.0 MB more than on 2026-12-18, within the targets.
+
 ## Appendix H: phase 5 results
 
 ### What was built
@@ -847,3 +941,39 @@ Verification: all 26 Rust tests and 29 frontend tests pass; on macOS the real ap
 
 ### Real-app check of the calendar menu (2026-12-15, test folder)
 - You confirmed: right-clicking the calendar shows the tray menu instead of "Reload", and its items work. "Reload" stays removed.
+
+## Appendix K: phase 7 results
+
+### What was built
+- `model.rs`: `Event` and `EventInput` have `end_date` and `repeat`; saving checks them. `events.json` is version 3, with an upgrade from versions 1 and 2.
+- `occurrences.rs` (new): the days each event shows on (`between`) and the overview's order (`overview`). Dates from a hand-edited file can't make it panic: such an event just doesn't show, but the overview still lists it, so it can be deleted.
+- `commands.rs`: `list_events` returns occurrences; `list_all_events` (new); `open_editor` takes an event id.
+- `popups.rs`: the overview window; the editor opens beside the overview for an event picked there; the editor is now 320 × 660.
+- `tray.rs`: "事件總覽…" (Event overview…) in the menu, for both the tray icon and the calendar's right-click.
+- Editor, calendar, popup (`src/editor/`, `src/calendar/`, `src/tooltip/`) and the new `src/overview/`; date ranges and spreading events over days in `src/shared/dates.ts`.
+- `src-tauri/Info.plist` (new, found in the check below): declares the app as Traditional Chinese, so the system's date picker is in Chinese instead of English.
+
+### Automated checks (2026-12-20)
+- 49 Rust tests pass (`cargo test`), 13 of them new: the upgrade from version 2, the end date and repeat checks, occurrences (one day, ranges, yearly, over New Year, 29 February, odd values) and the overview's order.
+- 37 frontend tests pass (`npm test`), 3 of them new: adding days, spreading events over days, the range texts.
+
+### Real-app checks (2026-12-20, test folder, by the AI)
+- A version 2 file opens with its events and is saved as version 3.
+- 24–31 December added once: one record, a badge on all 8 days. Opened from 27 December, it keeps its start date. Made yearly, it also shows on 24–31 December 2027.
+- A yearly event on 29 February 2024, entered while 27 December was open: after saving, the editor switches to that day.
+- An end date before the start date is refused with a message; the date picker doesn't offer such days.
+- The hover popup shows "12/24–12/31 · 每年"; a range over New Year marks both months.
+- "事件總覽…" in the calendar's right-click menu opens the overview: sections, order, long titles cut off. Clicking an event opens it in the editor; a saved change shows in the list at once. The trash can asks, goes back after 3 seconds, and deletes on the second click. Esc closes the window.
+- No errors in the log.
+- After these checks, the overview's date column was changed to line up the titles; that was checked only in a still image of the page, not in the app.
+- The final build, calendar only (`scripts/measure-mem.sh`, 45 s): 46.7 MB for 4 processes (main program 19.6, GPU 11.7, WebContent 12.4, Networking 2.9), CPU 0.02%. About the same as before phase 7 (47.3 MB on 2026-12-15).
+
+### Review before the commit (2026-12-20)
+- Fixed: on a day with four or more events, the editor's note box ran over the line that says what saving affects, and over the error line. Every part now keeps its height; the window is 660 high.
+- Fixed: on a low screen (for example 1366 × 768 at 125%) the editor's buttons would have been off screen. The window is now made lower to fit, and its page scrolls. One new Rust test (50 in all). Checked in a test copy on a day with five events, and in one whose editor was made only 420 high to check the scrolling.
+- The documents now build on the Windows and 24-hour results already on GitHub.
+
+### For you to confirm
+- The three features in your own DeskPebble, with your real mouse and the calendar on the desktop layer (the AI checked the menu with the calendar at the normal window level, `--spike-normal-level`).
+- "事件總覽…" in the menu bar icon's menu.
+- Windows: phase 7 is not built or tried there yet (v1 passed on 2026-12-18); the new items in appendix B.

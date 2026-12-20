@@ -62,3 +62,50 @@ export function msToDayCheck(now: Date): number {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   return Math.min(midnight.getTime() - now.getTime() + 1000, 3_600_000);
 }
+
+/** The day `days` after a `YYYY-MM-DD` date. */
+export function addDays(iso: string, days: number): string {
+  const d = fromIso(iso);
+  return isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
+}
+
+/** Puts each item on every day it covers, within `from` to `to`
+ *  (inclusive). Items of a day keep the order of `items`. */
+export function byDay<T extends { start: string; end: string }>(
+  items: readonly T[],
+  from: string,
+  to: string,
+): Map<string, T[]> {
+  const days = new Map<string, T[]>();
+  for (const item of items) {
+    const last = item.end < to ? item.end : to;
+    for (let day = item.start > from ? item.start : from; day <= last; day = addDays(day, 1)) {
+      const list = days.get(day);
+      if (list) list.push(item);
+      else days.set(day, [item]);
+    }
+  }
+  return days;
+}
+
+/** "12/24", or "12/24–12/31" for several days. */
+export function shortRange(start: string, end: string | null): string {
+  const day = (iso: string) => iso.slice(5).replace("-", "/");
+  return end && end !== start ? `${day(start)}–${day(end)}` : day(start);
+}
+
+/** "2026/12/24", "2026/12/24–12/31" or "2026/12/30–2027/01/02". */
+export function fullRange(start: string, end: string | null): string {
+  const full = (iso: string) => iso.replaceAll("-", "/");
+  if (!end || end === start) return full(start);
+  return `${full(start)}–${start.slice(0, 4) === end.slice(0, 4) ? full(end).slice(5) : full(end)}`;
+}
+
+/** What sets an event apart from a plain one-day event: "12/24–12/31",
+ *  "每年" (every year), both, or "". */
+export function spanText(e: { start: string; end: string; repeat: string | null }): string {
+  const parts = [];
+  if (e.start !== e.end) parts.push(shortRange(e.start, e.end));
+  if (e.repeat === "yearly") parts.push("每年");
+  return parts.join(" · ");
+}

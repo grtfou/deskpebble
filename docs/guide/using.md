@@ -45,6 +45,7 @@ Click the icon and this menu appears (the app shows the Chinese labels; the Engl
 
 ```
 新增便條                    New note
+事件總覽…                  Event overview…
 ──────────────────
 鎖定位置                    Lock position
 隱藏全部                    Hide all
@@ -122,12 +123,30 @@ DeskPebble remembers where each window is and how big it is, so next time it ope
 1. **Click a date** on the calendar. A small window opens next to it, titled with the date, such as "2026 年 12 月 14 日的事件" (events on 14 December 2026).
 2. Fill in:
    - **Title** (required): for example "Hand in art homework".
+   - **Start date** ("開始日"): already filled in with the date you clicked.
+   - **Multi-day** and **yearly** events: see below.
    - **Time** (optional): leave it empty for "all day".
    - **Category** (optional): click one of the small buttons, such as "旅行" (travel) with a plane, or "醫療" (medical) with a cross. "無" (none) means no category.
    - **Note** (optional): if you want to write more, it can be several lines.
 3. Click "**儲存**" (Save), or press **Enter** on the keyboard.
 
 > **Tip**: pressing Enter in the "Note" box starts a new line instead of saving. Click the "儲存" (Save) button then.
+
+**An event that lasts several days** (a holiday, a trip)
+
+1. Click the first day, for example 24 December, and write the title.
+2. Tick "**連續事件**" (Multi-day event) and choose the last day in "結束日" (End date), for example 31 December.
+3. Click "**儲存**" (Save). Every day from 24 to 31 December now has the mark.
+
+If you fill in a time, it counts for each of the days.
+
+**An event that comes back every year** (a birthday, an anniversary)
+
+Tick "**循環事件（每年）**" (Yearly event) and save. From that year on, the event is there every year on the same date. An event on 29 February shows on 28 February in years without a 29th.
+
+You can tick both, for a holiday that lasts several days every year.
+
+> **Note**: such an event is **one** event. Changing or deleting it on any of its days, or in any year, changes or deletes **all** of it.
 
 **Change an event**
 
@@ -144,6 +163,16 @@ Click "**＋ 新增事件**" (+ New event).
 3. Click it again within 3 seconds, and the event is deleted.
 
 A deleted event **can't be brought back**, so think before you click.
+
+**See all events at once**
+
+1. **Right-click the calendar** and choose "**事件總覽…**" (Event overview…). A window lists every event with its date and title:
+   - yearly events are at the top, from January to December;
+   - the others are below, the latest end date first.
+2. Click an event to open it and change it.
+3. To delete one, click the **trash can** on its right. It changes to "**確定刪除？**" (Really delete?); click it again within 3 seconds.
+
+New events are added on the calendar, not here. Press **Esc** to close the window.
 
 **Close the small window**
 
@@ -280,7 +309,7 @@ The folder holds these files:
 
 These features don't exist yet:
 
-- Events that repeat automatically every week or month
+- Events that repeat automatically every week or month (every year works)
 - Pop-up reminders when the time comes
 - Syncing your data between two computers
 - The lunar calendar and public holidays

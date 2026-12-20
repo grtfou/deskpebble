@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use crate::applog::{self, log_error};
 use crate::model::{self, Event, EventInput, Settings};
 use crate::state::AppState;
+use crate::occurrences::{self, Occurrence};
 use crate::{popups, window_manager};
 
 type Result<T> = std::result::Result<T, String>;
@@ -35,21 +36,17 @@ pub fn report_error(window: WebviewWindow, message: String) {
 
 // ---------------------------------------------------------------- events
 
-/// Events from `from` to `to` (inclusive, `YYYY-MM-DD`), by date and time.
+/// What shows from `from` to `to` (inclusive, `YYYY-MM-DD`), by date and
+/// time, each with the dates of that showing.
 #[tauri::command]
-pub fn list_events(state: State<AppState>, from: String, to: String) -> Vec<Event> {
-    let mut list: Vec<Event> = state
-        .events
-        .lock()
-        .unwrap()
-        .events
-        .iter()
-        .filter(|e| e.date.as_str() >= from.as_str() && e.date.as_str() <= to.as_str())
-        .cloned()
-        .collect();
-    // All-day events (no time) first, then by time.
-    list.sort_by(|a, b| (&a.date, &a.time).cmp(&(&b.date, &b.time)));
-    list
+pub fn list_events(state: State<AppState>, from: String, to: String) -> Vec<Occurrence> {
+    occurrences::between(&state.events.lock().unwrap().events, &from, &to)
+}
+
+/// Every event once, in the order of the overview.
+#[tauri::command]
+pub fn list_all_events(state: State<AppState>) -> Vec<Event> {
+    occurrences::overview(&state.events.lock().unwrap().events)
 }
 
 #[tauri::command]
@@ -60,6 +57,8 @@ pub fn save_event(app: AppHandle, state: State<AppState>, event: EventInput) -> 
         if let Some(id) = &input.id {
             let existing = file.events.iter_mut().find(|e| &e.id == id).ok_or("找不到這個事件")?;
             existing.date = input.date;
+            existing.end_date = input.end_date;
+            existing.repeat = input.repeat;
             existing.time = input.time;
             existing.title = input.title;
             existing.note = input.note;
@@ -70,6 +69,8 @@ pub fn save_event(app: AppHandle, state: State<AppState>, event: EventInput) -> 
             let created = Event {
                 id: model::new_id(),
                 date: input.date,
+                end_date: input.end_date,
+                repeat: input.repeat,
                 time: input.time,
                 title: input.title,
                 note: input.note,
@@ -91,13 +92,14 @@ pub fn delete_event(app: AppHandle, state: State<AppState>, id: String) {
     let _ = app.emit("events-changed", ());
 }
 
+/// Opens the editor on `date`, with event `id` in the form if given.
 /// `async`: the first call builds the editor window (see `create_note`).
 #[tauri::command]
-pub async fn open_editor(app: AppHandle, date: String) -> Result<()> {
+pub async fn open_editor(app: AppHandle, date: String, id: Option<String>) -> Result<()> {
     if !model::is_date(&date) {
         return Err(format!("日期格式不正確：{date}"));
     }
-    popups::open_editor(&app, &date).map_err(|e| e.to_string())
+    popups::open_editor(&app, date, id).map_err(|e| e.to_string())
 }
 
 /// `async`: the first call builds the popup window.

@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn events_from_version_1_are_upgraded_to_version_2() {
+    fn events_from_version_1_are_upgraded_to_version_3() {
         use crate::model::EventsFile;
         let dir = temp_dir();
         let store = Store::open(&dir).unwrap();
@@ -376,7 +376,8 @@ mod tests {
         events.events[0].category = Some("medical".into());
         store.save(&events).unwrap();
         let text = fs::read_to_string(dir.join("events.json")).unwrap();
-        assert!(text.contains("\"schemaVersion\": 2") && text.contains("\"category\": \"medical\""), "{text}");
+        assert!(text.contains("\"schemaVersion\": 3") && text.contains("\"category\": \"medical\""), "{text}");
+        assert!(text.contains("\"endDate\": null") && text.contains("\"repeat\": null"), "{text}");
         // The file as it was before the upgrade stays in the backup.
         assert!(fs::read_to_string(dir.join("events.json.bak")).unwrap().contains("\"schemaVersion\":1"));
         assert_eq!(Store::open(&dir).unwrap().load::<EventsFile>().0, events);
