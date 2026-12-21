@@ -3,13 +3,16 @@
 //! - the event editor: made when a date is clicked, destroyed when closed;
 //! - the event overview: made from the menu, destroyed when closed; an
 //!   ordinary window, so other windows can cover it;
-//! - the hover popup: made on the first hover, then hidden and reused.
+//! - the hover popup: made on the first hover (or toast), then hidden and
+//!   reused; it also shows the toast after an event is added, changed or
+//!   deleted.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::occurrences::{self, Occurrence};
 use crate::state::AppState;
@@ -40,7 +43,7 @@ struct EditorTarget {
 /// `date` and brings it forward. It goes next to the calendar; for an event
 /// picked in the overview (`id`), next to the overview.
 pub fn open_editor(app: &AppHandle, date: String, id: Option<String>) -> tauri::Result<()> {
-    hide_tooltip(app);
+    hide_hover(app);
     let title = editor_title(&date);
     let anchor = if id.is_some() { OVERVIEW } else { CALENDAR };
     let target = EditorTarget { date, id };
@@ -130,7 +133,7 @@ pub fn open_overview(app: &AppHandle) -> tauri::Result<()> {
     window.set_focus()
 }
 
-// ---------------------------------------------------------------- hover popup
+// ---------------------------------------------------------------- hover popup and toast
 
 /// A date cell in the calendar page, in CSS px of that window.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -141,19 +144,102 @@ pub struct CellRect {
     height: f64,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct TooltipContent {
     seq: u64,
     date: String,
     events: Vec<Occurrence>,
 }
 
+/// A short message in the middle of a window, such as "已新增事件".
+#[derive(Clone, Debug, Serialize)]
+pub struct ToastContent {
+    seq: u64,
+    text: String,
+}
+
+/// What the popup window shows: a day's events below a calendar cell, or
+/// a toast. The page tells them apart by `kind`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PopupContent {
+    Hover(TooltipContent),
+    Toast(ToastContent),
+}
+
+impl PopupContent {
+    fn seq(&self) -> u64 {
+        match self {
+            PopupContent::Hover(c) => c.seq,
+            PopupContent::Toast(c) => c.seq,
+        }
+    }
+}
+
+/// How long a toast may stay after it shows, if its page never says it
+/// has faded out.
+const TOAST_FALLBACK: Duration = Duration::from_secs(3);
+
 /// Each show or hide gets a new number, so a late answer from the popup
-/// page about an older show is ignored.
+/// page about an older show is ignored. With the content goes where it is
+/// placed: the calendar cell (hover) or the window it is centered on (toast).
 #[derive(Default)]
 pub struct Tooltip {
     seq: AtomicU64,
-    current: Mutex<Option<(TooltipContent, Anchor)>>,
+    current: Mutex<Option<(PopupContent, Anchor)>>,
+}
+
+impl Tooltip {
+    /// Makes the next show current; `make` gets its number.
+    fn begin(&self, make: impl FnOnce(u64) -> PopupContent, anchor: Anchor) -> PopupContent {
+        let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let content = make(seq);
+        *self.current.lock().unwrap() = Some((content.clone(), anchor));
+        content
+    }
+
+    /// Forgets whatever shows.
+    fn clear(&self) {
+        self.seq.fetch_add(1, Ordering::SeqCst);
+        *self.current.lock().unwrap() = None;
+    }
+
+    /// Forgets a hover popup, but not a toast; true if the window should
+    /// be hidden.
+    fn clear_hover(&self) -> bool {
+        let mut current = self.current.lock().unwrap();
+        if matches!(&*current, Some((PopupContent::Toast(_), _))) {
+            return false;
+        }
+        self.seq.fetch_add(1, Ordering::SeqCst);
+        *current = None;
+        true
+    }
+
+    /// Forgets show number `seq` if it is still current; true if it was.
+    fn clear_if(&self, seq: u64) -> bool {
+        let mut current = self.current.lock().unwrap();
+        if current.as_ref().is_none_or(|(content, _)| content.seq() != seq) {
+            return false;
+        }
+        self.seq.fetch_add(1, Ordering::SeqCst);
+        *current = None;
+        true
+    }
+
+    /// Where show number `seq` goes, if it is still current.
+    fn placement(&self, seq: u64) -> Option<(bool, Anchor)> {
+        match &*self.current.lock().unwrap() {
+            Some((content, anchor)) if content.seq() == seq => {
+                Some((matches!(content, PopupContent::Toast(_)), *anchor))
+            }
+            _ => None,
+        }
+    }
+
+    fn is_current(&self, seq: u64) -> bool {
+        self.seq.load(Ordering::SeqCst) == seq
+    }
 }
 
 /// Flow: Rust sends the content → the page lays it out and reports its
@@ -165,7 +251,7 @@ pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Resul
         occurrences::between(&file.events, date, date)
     };
     if events.is_empty() {
-        hide_tooltip(app);
+        hide_hover(app);
         return Ok(());
     }
     let Some(calendar) = app.get_webview_window(CALENDAR) else { return Ok(()) };
@@ -177,52 +263,62 @@ pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Resul
         width: (cell.width * scale) as i32,
         height: (cell.height * scale) as i32,
     };
+    let date = date.to_string();
+    let content = app
+        .state::<Tooltip>()
+        .begin(|seq| PopupContent::Hover(TooltipContent { seq, date, events }), anchor);
+    send_popup(app, content)
+}
 
-    let tooltip = app.state::<Tooltip>();
-    let seq = tooltip.seq.fetch_add(1, Ordering::SeqCst) + 1;
-    let content = TooltipContent { seq, date: date.to_string(), events };
-    *tooltip.current.lock().unwrap() = Some((content.clone(), anchor));
+/// Shows `text` in the middle of the window `caller` (the editor or the
+/// overview), where the user is looking. It takes no clicks and no focus,
+/// and the page hides it when it has faded out (`toast_done`).
+pub fn show_toast(app: &AppHandle, caller: &WebviewWindow, text: &str) -> tauri::Result<()> {
+    let (pos, size) = (caller.inner_position()?, caller.inner_size()?);
+    let window = Anchor { x: pos.x, y: pos.y, width: size.width as i32, height: size.height as i32 };
+    let text = text.to_string();
+    let content = app.state::<Tooltip>().begin(|seq| PopupContent::Toast(ToastContent { seq, text }), window);
+    send_popup(app, content)
+}
 
+/// Gives the popup page its new content, or makes the popup window: the
+/// new page asks for the content itself (`tooltip_ready`) once it has
+/// loaded, so nothing is sent before it can listen.
+fn send_popup(app: &AppHandle, content: PopupContent) -> tauri::Result<()> {
     if app.get_webview_window(TOOLTIP).is_some() {
-        app.emit_to(TOOLTIP, "tooltip-show", content)?;
-    } else {
-        // The new page asks for the content itself (`tooltip_ready`) once
-        // it has loaded, so nothing is sent before it can listen.
-        let window = WebviewWindowBuilder::new(app, TOOLTIP, WebviewUrl::App("tooltip/index.html".into()))
-            .title("DeskPebble")
-            .decorations(false)
-            .transparent(true)
-            .shadow(false)
-            .always_on_top(true)
-            // Like the calendar, on every Space.
-            .visible_on_all_workspaces(true)
-            .skip_taskbar(true)
-            .resizable(false)
-            .focused(false)
-            .focusable(false)
-            .visible(false)
-            .inner_size(300.0, 200.0)
-            .build()?;
-        // Clicks and hovering go through to whatever is below.
-        window.set_ignore_cursor_events(true)?;
-        // Windows: not in the taskbar or Alt+Tab.
-        crate::desktop::make_tool_window(&window);
+        return app.emit_to(TOOLTIP, "popup-show", content);
     }
+    let window = WebviewWindowBuilder::new(app, TOOLTIP, WebviewUrl::App("tooltip/index.html".into()))
+        .title("DeskPebble")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        // Like the calendar, on every Space.
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .inner_size(300.0, 200.0)
+        .build()?;
+    // Clicks and hovering go through to whatever is below.
+    window.set_ignore_cursor_events(true)?;
+    // Windows: not in the taskbar or Alt+Tab.
+    crate::desktop::make_tool_window(&window);
     Ok(())
 }
 
 /// What the popup should show right now, for a page that just loaded.
-pub fn tooltip_ready(app: &AppHandle) -> Option<TooltipContent> {
+pub fn tooltip_ready(app: &AppHandle) -> Option<PopupContent> {
     app.state::<Tooltip>().current.lock().unwrap().as_ref().map(|(content, _)| content.clone())
 }
 
 /// The page laid out show number `seq` at `width` × `height` CSS px.
 pub fn place_tooltip(app: &AppHandle, seq: u64, width: f64, height: f64) -> tauri::Result<()> {
     let tooltip = app.state::<Tooltip>();
-    let anchor = match &*tooltip.current.lock().unwrap() {
-        Some((content, anchor)) if content.seq == seq => *anchor,
-        _ => return Ok(()),
-    };
+    let Some((toast, anchor)) = tooltip.placement(seq) else { return Ok(()) };
     let Some(window) = app.get_webview_window(TOOLTIP) else { return Ok(()) };
     let center = (anchor.x + anchor.width / 2, anchor.y + anchor.height / 2);
     let monitors = app.available_monitors()?;
@@ -235,21 +331,50 @@ pub fn place_tooltip(app: &AppHandle, seq: u64, width: f64, height: f64) -> taur
     };
     let scale = monitor.scale_factor();
     let size = ((width * scale).ceil() as i32, (height * scale).ceil() as i32);
-    let (x, y) = below(&anchor, size, &Area::of(monitor), (4.0 * scale) as i32);
+    let area = Area::of(monitor);
+    let (x, y) = if toast { centered(&anchor, size, &area) } else { below(&anchor, size, &area, (4.0 * scale) as i32) };
     window.set_size(LogicalSize::new(width, height))?;
     window.set_position(PhysicalPosition::new(x, y))?;
     // A late place must not bring back a popup hidden in the meantime.
-    if tooltip.seq.load(Ordering::SeqCst) == seq {
+    if tooltip.is_current(seq) {
         window.show()?;
+        if toast {
+            // In case the page never reports the end of the fade. Counted
+            // from now, not from the request: the first toast may wait for
+            // the popup window to be built.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(TOAST_FALLBACK);
+                toast_done(&app, seq);
+            });
+        }
     }
     Ok(())
 }
 
-pub fn hide_tooltip(app: &AppHandle) {
-    if let Some(tooltip) = app.try_state::<Tooltip>() {
-        tooltip.seq.fetch_add(1, Ordering::SeqCst);
-        *tooltip.current.lock().unwrap() = None;
+/// Hides the hover popup; a toast stays until it has faded out.
+pub fn hide_hover(app: &AppHandle) {
+    if app.try_state::<Tooltip>().is_some_and(|t| t.clear_hover()) {
+        hide_window(app);
     }
+}
+
+/// Hides whatever the popup window shows ("Hide all").
+pub fn hide_popup(app: &AppHandle) {
+    if let Some(tooltip) = app.try_state::<Tooltip>() {
+        tooltip.clear();
+    }
+    hide_window(app);
+}
+
+/// Toast number `seq` has faded out: hidden, unless something newer shows.
+pub fn toast_done(app: &AppHandle, seq: u64) {
+    if app.try_state::<Tooltip>().is_some_and(|t| t.clear_if(seq)) {
+        hide_window(app);
+    }
+}
+
+fn hide_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(TOOLTIP) {
         let _ = window.hide();
     }
@@ -305,6 +430,12 @@ fn below(cell: &Anchor, (w, h): (i32, i32), area: &Area, gap: i32) -> (i32, i32)
     area.clamp((x, y), (w, h))
 }
 
+/// The toast's corner: in the middle of the window `over`, kept on the
+/// screen.
+fn centered(over: &Anchor, (w, h): (i32, i32), area: &Area) -> (i32, i32) {
+    area.clamp((over.x + (over.width - w) / 2, over.y + (over.height - h) / 2), (w, h))
+}
+
 /// The corner of the editor or the overview: right of `anchor`, or left.
 fn beside(anchor: &Anchor, (w, h): (i32, i32), area: &Area, gap: i32) -> (i32, i32) {
     let right = anchor.x + anchor.width + gap;
@@ -337,6 +468,60 @@ mod tests {
     fn popup_stays_on_screen_when_it_fits_nowhere_else() {
         // Taller than the space above and below: pinned to the top.
         assert_eq!(below(&cell(100, 400), (200, 900), &SCREEN, 4).1, 25);
+    }
+
+    #[test]
+    fn toast_goes_in_the_middle_of_the_window() {
+        // The editor, 320 × 660, beside the calendar.
+        let editor = Anchor { x: 240, y: 88, width: 320, height: 660 };
+        assert_eq!(centered(&editor, (120, 88), &SCREEN), (340, 374));
+        // On a second screen on the left, at 200%.
+        let left = Anchor { x: -2000, y: 200, width: 640, height: 1320 };
+        let area = Area { x: -2880, y: 50, right: 0, bottom: 1800 };
+        assert_eq!(centered(&left, (240, 176), &area), (-1800, 772));
+    }
+
+    #[test]
+    fn toast_stays_on_screen_for_a_window_partly_off_it() {
+        let editor = Anchor { x: 1850, y: 900, width: 320, height: 660 };
+        assert_eq!(centered(&editor, (120, 88), &SCREEN), (1800, 897));
+    }
+
+    fn toast(seq: u64) -> PopupContent {
+        PopupContent::Toast(ToastContent { seq, text: "已新增事件".into() })
+    }
+
+    fn hover(seq: u64) -> PopupContent {
+        PopupContent::Hover(TooltipContent { seq, date: "2026-12-21".into(), events: vec![] })
+    }
+
+    #[test]
+    fn leaving_the_calendar_does_not_hide_a_toast() {
+        let tooltip = Tooltip::default();
+        let seq = tooltip.begin(toast, cell(0, 0)).seq();
+        assert!(!tooltip.clear_hover());
+        assert!(tooltip.is_current(seq));
+        assert_eq!(tooltip.placement(seq).map(|(is_toast, _)| is_toast), Some(true));
+        // A hover popup is hidden.
+        let seq = tooltip.begin(hover, cell(0, 0)).seq();
+        assert!(tooltip.clear_hover());
+        assert_eq!(tooltip.placement(seq), None);
+    }
+
+    #[test]
+    fn a_late_answer_about_an_older_show_does_nothing() {
+        let tooltip = Tooltip::default();
+        let old = tooltip.begin(toast, cell(0, 0)).seq();
+        let new = tooltip.begin(toast, cell(0, 0)).seq();
+        assert_eq!(tooltip.placement(old), None);
+        assert!(!tooltip.clear_if(old), "the old toast's fade must not hide the new one");
+        assert!(tooltip.is_current(new));
+        // A hover replaces the toast; the toast's end then does nothing.
+        let hovered = tooltip.begin(hover, cell(0, 0)).seq();
+        assert!(!tooltip.clear_if(new));
+        assert!(tooltip.is_current(hovered));
+        assert!(tooltip.clear_if(hovered));
+        assert!(!tooltip.is_current(hovered));
     }
 
     #[test]

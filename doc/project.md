@@ -23,6 +23,7 @@ Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no sig
 - Multi-day events (連續事件) and yearly events (循環事件); an event can be both. Each is stored once, shows on all its days, and is always changed or deleted as a whole. A yearly event shows from its first year on; one on 29 February shows on 28 February in other years.
 - Event overview (事件總覽), from the menu: date and title of every event; click one to edit it, or its trash can (two clicks) to delete it; no adding. Yearly events are in their own section at the top (January to December), the others below by end date, latest first.
 - Hover popup: our own window, not the native tooltip; appears after about 0.3 s.
+- Success toast: after an event is added, changed or deleted, 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 with a check mark in a dark rounded box, in the middle of the window where it happened (the editor or the overview); about 1.2 s, then a 0.3 s fade; clicks go through it. It uses the hover popup's window.
 - Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave; asks before deleting.
 - Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login. No settings window.
 
@@ -62,7 +63,7 @@ Tauri 2 (Rust) + TypeScript + Vite. No frontend framework, because every window 
 |---|---|
 | `calendar` | always open |
 | `note-<id>` | always open, one per note |
-| `tooltip` (hover popup) | made on the first hover, then hidden and reused |
+| `tooltip` (hover popup, success toast) | made on the first hover or toast, then hidden and reused |
 | `editor` (event editor) | made when a date is clicked, destroyed when closed |
 | `overview` (event overview) | made from the menu, destroyed when closed |
 
@@ -96,7 +97,7 @@ src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input chec
                     occurrences.rs (days an event shows on, overview order),
                     state.rs (data in memory), store.rs (JSON files), commands.rs,
                     window_manager.rs (calendar and note windows, positions, lock),
-                    popups.rs (event editor, event overview, hover popup), tray.rs,
+                    popups.rs (event editor, event overview, hover popup and toast), tray.rs,
                     applog.rs (log file), desktop/ (mod.rs, macos.rs, win.rs)
 src-tauri/Info.plist  macOS: declares Traditional Chinese, so system parts (the date picker) use it
 tests/              frontend unit tests (Node's built-in test runner)

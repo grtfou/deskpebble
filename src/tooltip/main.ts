@@ -1,17 +1,22 @@
 import "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
-import { api, type TooltipContent } from "../shared/api";
+import { api, type PopupContent, type TooltipContent } from "../shared/api";
 import { badge, findCategory } from "../shared/categories";
 import { dayHeading, fromIso, spanText } from "../shared/dates";
 
 const box = document.getElementById("box")!;
 const date = document.getElementById("date")!;
 const list = document.getElementById("list")!;
+const toast = document.getElementById("toast")!;
+const toastText = document.getElementById("toast-text")!;
 
 /** At most this many events; the rest are counted. */
 const MAX_EVENTS = 6;
 
-function show(content: TooltipContent): void {
+function showHover(content: TooltipContent): void {
+  toast.hidden = true;
+  toast.classList.remove("run");
+  box.hidden = false;
   date.textContent = dayHeading(fromIso(content.date));
   const shown = content.events.slice(0, MAX_EVENTS);
   // With any badge, every row keeps room for one, so the titles line up.
@@ -59,7 +64,38 @@ function show(content: TooltipContent): void {
   void api.placeTooltip(content.seq, Math.ceil(r.width), Math.ceil(r.height));
 }
 
-void listen<TooltipContent>("tooltip-show", (e) => show(e.payload));
+/** The toast now showing; its fade's end is reported once. */
+let toastSeq: number | undefined;
+
+function showToast(seq: number, text: string): void {
+  box.hidden = true;
+  toast.hidden = false;
+  toastText.textContent = text;
+  // Start the fade again, also when a toast replaces one still showing.
+  toast.classList.remove("run");
+  void toast.offsetWidth;
+  toast.classList.add("run");
+  toastSeq = seq;
+  const r = toast.getBoundingClientRect();
+  void api.placeTooltip(seq, Math.ceil(r.width), Math.ceil(r.height));
+}
+
+toast.addEventListener("animationend", () => {
+  if (toastSeq === undefined) return;
+  void api.toastDone(toastSeq);
+  toastSeq = undefined;
+});
+
+function show(content: PopupContent): void {
+  if (content.kind === "toast") {
+    showToast(content.seq, content.text);
+  } else {
+    toastSeq = undefined;
+    showHover(content);
+  }
+}
+
+void listen<PopupContent>("popup-show", (e) => show(e.payload));
 void api.tooltipReady().then((content) => {
   if (content) show(content);
 });

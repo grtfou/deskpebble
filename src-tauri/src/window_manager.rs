@@ -130,7 +130,7 @@ pub fn is_hidden() -> bool {
 /// windows that ended up off every screen.
 pub fn set_hidden(app: &AppHandle, hidden: bool) {
     HIDDEN.store(hidden, Ordering::SeqCst);
-    crate::popups::hide_tooltip(app);
+    crate::popups::hide_popup(app);
     if !hidden {
         for (label, g) in rescue_off_screen(app) {
             if let Some(window) = app.get_webview_window(&label) {

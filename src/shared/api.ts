@@ -55,6 +55,12 @@ export interface TooltipContent {
   events: Occurrence[];
 }
 
+/** Mirrors `popups::PopupContent`: what the popup window shows, a day's
+ *  events or a toast in the middle of the screen. */
+export type PopupContent =
+  | ({ kind: "hover" } & TooltipContent)
+  | { kind: "toast"; seq: number; text: string };
+
 /** Mirrors `popups::EditorTarget`: a day, and the event in the form (null:
  *  a new one). */
 export interface EditorTarget {
@@ -84,6 +90,8 @@ export const api = {
   openEditor: (date: string, id: string | null = null) => invoke<void>("open_editor", { date, id }),
   showTooltip: (date: string, cell: CellRect) => invoke<void>("show_tooltip", { date, cell }),
   hideTooltip: () => invoke<void>("hide_tooltip"),
-  tooltipReady: () => invoke<TooltipContent | null>("tooltip_ready"),
+  tooltipReady: () => invoke<PopupContent | null>("tooltip_ready"),
   placeTooltip: (seq: number, width: number, height: number) => invoke<void>("place_tooltip", { seq, width, height }),
+  /** The toast `seq` has faded out. */
+  toastDone: (seq: number) => invoke<void>("toast_done", { seq }),
 };

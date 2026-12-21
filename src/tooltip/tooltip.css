@@ -73,3 +73,49 @@
   opacity: 0.6;
   font-size: 11px;
 }
+
+/* The toast after an event is added, changed or deleted: in the middle of
+   the screen, then it fades out. Its own size, like the popup's. */
+.toast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  min-width: 120px;
+  box-sizing: border-box;
+  padding: 16px 24px 14px;
+  border-radius: 12px;
+  background: rgba(20, 20, 20, 0.82);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.toast svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 1.5 s in all: shown for 1.2 s, then a 0.3 s fade. */
+.toast.run {
+  animation: toast-fade 1.5s linear forwards;
+}
+
+@keyframes toast-fade {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
