@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented (2026-12-20, appendix K) and awaits your confirmation. The full code review is in appendix I; beginner guides are in `docs/guide/`.
+> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented (2026-12-21, appendix L) and awaits your confirmation. The full code review is in appendix I; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -68,6 +68,8 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Changing or deleting a multi-day or yearly event | Always the whole record: every day, every year. No exceptions for one day or one year | You chose this (2026-12-20) |
 | A yearly event on 29 February | Shown on 28 February in years without a 29th | You chose this (2026-12-20) |
 | Event overview (事件總覽) | Opened from the calendar's right-click menu. Lists only the date and the title; clicking an event opens it for changing; a trash can beside each event deletes it. No adding there. Yearly events have their own section at the top; the others are sorted by end date, latest first | You chose this (2026-12-20) |
+| Success toast | After an event is added, changed or deleted (in the editor or the overview), a dark, semi-transparent rounded box with a white check mark and white text shows in the middle of that window for about 1.2 s, then fades out. Clicks go through it. Texts: 「已新增事件」 (Event added), 「已儲存變更」 (Changes saved), 「已刪除事件」 (Event deleted) | You asked for this; you chose adding, changing and deleting (2026-12-21); in the middle of the window, not the screen, because that is where the user is looking (you changed it on 2026-12-21) |
+| Window of the toast | The hover popup's window is reused, so the toast costs no extra memory; a hover replaces a toast that is showing | You chose this (2026-12-21) |
 | Lunar calendar / public holidays | Not done | You confirmed |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
@@ -589,6 +591,41 @@ You approved this plan on 2026-12-20. Results are in appendix K.
 
 **Done when**: the Rust and frontend tests pass, and you confirm the three features in the real app.
 
+### Phase 8: success toast (2026-12-21)
+
+You approved this plan on 2026-12-21. Results are in appendix L.
+
+**What you see**
+```
+          ┌──────────────┐
+          │      ✓       │
+          │  已新增事件   │
+          └──────────────┘
+   (middle of the editor or the overview, about 1.2 s, then a 0.3 s fade)
+```
+- A dark, semi-transparent rounded box (about `rgba(20, 20, 20, 0.82)`, corner radius 12 px), a white check mark above white text.
+- When: an event is added (「已新增事件」), changed (「已儲存變更」), or deleted in the editor or in the overview (「已刪除事件」). Only after success: a save that fails keeps showing its error in the form, with no toast.
+- Where: the middle of the window where it happened (the editor or the overview), where the user is looking; kept on the screen if that window is partly off it. (First planned for the middle of the screen; you changed it on 2026-12-21.)
+- It takes no clicks and no focus: the editor keeps the keyboard, and clicks go to whatever is below.
+- A new toast replaces one that is still showing and starts its time again.
+
+**How**
+- The commands `save_event` and `delete_event` (`commands.rs`) start the toast themselves, after the data is saved. Tauri tells a command which window called it, so the editor and overview pages need no change.
+- The toast uses the hover popup's window (`tooltip`, `popups.rs`): it already exists after the first hover, is transparent and lets clicks through. If it does not exist yet, it is made the same way as for a hover. The popup's state holds either a hover popup or a toast, with the same show numbers (`seq`), so a late answer never shows the wrong one; a hover replaces a toast, and a toast replaces a hover popup.
+- Flow, as for the hover popup: Rust sends the text (`popup-show`) → the page lays out the box and reports its size (`place_tooltip`) → Rust centers the popup window on the calling window and shows it → when the page's 1.5 s fade ends, it tells Rust (`toast_done`), which hides the window if no newer show came in the meantime; Rust does the same 3 s after the toast shows, in case the page never tells. The fade is a CSS animation in the page; it runs only while a toast shows, so the "no idle animations" rule holds.
+- `src/tooltip/`: a second layout (the toast box and our own inline SVG check mark) beside the hover popup's.
+
+**Resources**: no new window and no new process; one short timer per toast, none while idle.
+
+**Steps**: (1) Rust: popup state with two kinds, `show_toast`, centering on a window, the timed hide, with tests for the position and the show numbers; (2) the toast layout in `src/tooltip/`; (3) `save_event` and `delete_event` start it; (4) a test build with a test folder, documents.
+
+**Tests**
+- Rust: centering on a window (also on a second, scaled screen, and kept on the screen); a late hide or place for an older show does nothing.
+- Real app: add, change and delete in the editor and in the overview; the toast is in the middle of that window, above it, gone after about 1.5 s; typing in the editor and clicking behind the toast still work; hovering a date right after a toast shows the hover popup normally.
+- Windows: the same checks on the Windows 10 PC.
+
+**Done when**: the tests pass and you confirm the toast in the real app.
+
 ### Later (v2 candidates)
 Monthly and weekly recurring events, reminders at a set time, .ics import and export.
 
@@ -672,6 +709,7 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 - [ ] Adding, changing and deleting events; the popup works
 - [ ] Multi-day and yearly events: the date fields and their picker, marks on every day; everything in the 320 × 660 editor is visible, or can be scrolled to on a low screen
 - [ ] "事件總覽…" (Event overview…) opens from both menus; changing and deleting from it; choosing it again brings the window to the front
+- [ ] Adding, changing and deleting an event (in the editor and in the overview) shows 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 in the middle of that window, above it; gone after about 1.5 s; the editor keeps the keyboard; clicks go through it
 
 **All-day use and resources**
 - [ ] Start at login; input typed just before quitting isn't lost
@@ -974,6 +1012,31 @@ Verification: all 26 Rust tests and 29 frontend tests pass; on macOS the real ap
 - The documents now build on the Windows and 24-hour results already on GitHub.
 
 ### For you to confirm
+- Your report (2026-12-20): you tried the new build on macOS and found no problems. Windows is still open.
 - The three features in your own DeskPebble, with your real mouse and the calendar on the desktop layer (the AI checked the menu with the calendar at the normal window level, `--spike-normal-level`).
 - "事件總覽…" in the menu bar icon's menu.
 - Windows: phase 7 is not built or tried there yet (v1 passed on 2026-12-18); the new items in appendix B.
+
+## Appendix L: phase 8 results
+
+### What was built
+- `popups.rs`: the popup state (`Tooltip`) holds a hover popup or a toast (`PopupContent`), with one row of show numbers. `show_toast` puts the toast in the middle of the calling window (the editor or the overview), kept on the screen; `toast_done` hides it once its page has faded it out, with a fallback in Rust 3 s after the toast shows (counted from showing, not from the request, found in the review: the first toast waits for the popup window to be built, which can take over a second on Windows). Leaving the calendar, or opening the editor, hides only a hover popup (`hide_hover`), so a toast is not cut short; "隱藏全部" (Hide all) hides both (`hide_popup`).
+- `commands.rs`: `save_event` and `delete_event` are now `async` (so a first toast can build the popup window without the Windows deadlock) and show 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 after the change is saved; a toast that cannot show only goes to the log. `toast_done` (new command).
+- `src/tooltip/`: the toast box (dark `rgba(20, 20, 20, 0.82)`, radius 12 px, our own inline SVG check mark in a circle, white text) and its 1.5 s CSS animation (1.2 s shown, 0.3 s fade); the page event is now `popup-show`. `src/shared/api.ts`: `PopupContent`, `toastDone`.
+
+### Automated checks (2026-12-21)
+- 54 Rust tests pass (`cargo test`), 4 of them new: centering on a window (also on a second, scaled screen on the left), kept on the screen for a window partly off it, leaving the calendar does not hide a toast, a late answer about an older show does nothing.
+- 37 frontend tests pass (`npm test`); the TypeScript check passes.
+
+### Real-app checks (2026-12-21, test copy and test folder, by the AI)
+- First version (middle of the screen): the toast window showed at 900, 496, 120 × 88 pt, the middle of the 1920 × 1080 screen, for about 1.5 s. You then asked for the middle of the window instead.
+- Adding an event (middle of the window): the editor was at 240, 60, 320 × 660; the toast showed at 340, 346, 120 × 88, so its middle is the editor's middle (400, 390). It was in front of the editor (the system's window order), for about 1.5 s, then was hidden. This first toast also built the popup window.
+- Deleting in the editor (two clicks): the same place, in front of the editor, about 1.5 s; the event was gone from `events.json`.
+- Saving with an empty title: only the error 「標題不能空白」, no toast.
+- The AI could not take a picture of the toast itself (too short for its tools), so the look is for you to check. Nothing in the log.
+
+### For you to confirm
+- The look of the toast.
+- Deleting from the event overview (opened from the menu, which AI tools cannot open).
+- Typing in the editor right after a save; hovering a date during a toast shows the hover popup normally.
+- Windows: the new item in appendix B.

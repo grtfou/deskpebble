@@ -164,6 +164,8 @@ Click "**＋ 新增事件**" (+ New event).
 
 A deleted event **can't be brought back**, so think before you click.
 
+After you add, change or delete an event, a short message appears in the middle of that window for about a second: 「已新增事件」 (Event added), 「已儲存變更」 (Changes saved) or 「已刪除事件」 (Event deleted). It disappears by itself, and you can keep clicking behind it.
+
 **See all events at once**
 
 1. **Right-click the calendar** and choose "**事件總覽…**" (Event overview…). A window lists every event with its date and title:

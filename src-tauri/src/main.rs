@@ -46,6 +46,7 @@ fn main() {
             commands::tooltip_ready,
             commands::place_tooltip,
             commands::hide_tooltip,
+            commands::toast_done,
         ])
         .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()))
         .setup(|app| {

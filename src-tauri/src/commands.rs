@@ -49,9 +49,17 @@ pub fn list_all_events(state: State<AppState>) -> Vec<Event> {
     occurrences::overview(&state.events.lock().unwrap().events)
 }
 
+/// After saving, a toast in the middle of the calling window.
+/// `async` so a first toast can build the popup window (see `create_note`).
 #[tauri::command]
-pub fn save_event(app: AppHandle, state: State<AppState>, event: EventInput) -> Result<Event> {
+pub async fn save_event(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    event: EventInput,
+) -> Result<Event> {
     let input = event.validated()?;
+    let toast = if input.id.is_some() { "已儲存變更" } else { "已新增事件" };
     let now = model::now_iso();
     let saved = state.update(&state.events, |file| {
         if let Some(id) = &input.id {
@@ -83,13 +91,31 @@ pub fn save_event(app: AppHandle, state: State<AppState>, event: EventInput) -> 
         }
     })?;
     let _ = app.emit("events-changed", ());
+    show_toast(&app, &window, toast);
     Ok(saved)
 }
 
+/// After deleting, a toast in the middle of the calling window.
 #[tauri::command]
-pub fn delete_event(app: AppHandle, state: State<AppState>, id: String) {
-    state.update(&state.events, |file| file.events.retain(|e| e.id != id));
+pub async fn delete_event(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>, id: String) -> Result<()> {
+    let deleted = state.update(&state.events, |file| {
+        let before = file.events.len();
+        file.events.retain(|e| e.id != id);
+        file.events.len() < before
+    });
     let _ = app.emit("events-changed", ());
+    if deleted {
+        show_toast(&app, &window, "已刪除事件");
+    }
+    Ok(())
+}
+
+/// A toast is only a confirmation: if it cannot show, the change still
+/// counts, so the error goes to the log only.
+fn show_toast(app: &AppHandle, window: &WebviewWindow, text: &str) {
+    if let Err(err) = popups::show_toast(app, window, text) {
+        log_error!("cannot show the toast: {err}");
+    }
 }
 
 /// Opens the editor on `date`, with event `id` in the form if given.
@@ -109,7 +135,7 @@ pub async fn show_tooltip(app: AppHandle, date: String, cell: popups::CellRect) 
 }
 
 #[tauri::command]
-pub fn tooltip_ready(app: AppHandle) -> Option<popups::TooltipContent> {
+pub fn tooltip_ready(app: AppHandle) -> Option<popups::PopupContent> {
     popups::tooltip_ready(&app)
 }
 
@@ -120,7 +146,13 @@ pub fn place_tooltip(app: AppHandle, seq: u64, width: f64, height: f64) -> Resul
 
 #[tauri::command]
 pub fn hide_tooltip(app: AppHandle) {
-    popups::hide_tooltip(&app);
+    popups::hide_hover(&app);
+}
+
+/// The toast's page has faded it out.
+#[tauri::command]
+pub fn toast_done(app: AppHandle, seq: u64) {
+    popups::toast_done(&app, seq);
 }
 
 // ---------------------------------------------------------------- notes
