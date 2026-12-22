@@ -266,10 +266,10 @@ npm run tauri build -- --bundles nsis
 
 ```
     Finished 1 bundle at:
-        C:\dev\deskpebble\src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe
+        C:\dev\deskpebble\src-tauri\target\release\bundle\nsis\DeskPebble_0.5.0_x64-setup.exe
 ```
 
-`DeskPebble_0.1.0_x64-setup.exe` 就是 DeskPebble 的安裝檔。
+`DeskPebble_0.5.0_x64-setup.exe` 就是 DeskPebble 的安裝檔。
 
 ---
 
@@ -281,7 +281,7 @@ npm run tauri build -- --bundles nsis
    start src-tauri\target\release\bundle\nsis
    ```
 
-2. 會跳出一個檔案總管視窗，裡面有 **DeskPebble_0.1.0_x64-setup.exe**。
+2. 會跳出一個檔案總管視窗，裡面有 **DeskPebble_0.5.0_x64-setup.exe**。
 3. 連按兩下它。安裝程式是英文的：一直按 **Next**（下一步），再按 **Install**（安裝），最後按 **Finish**（完成）。
 4. 按左下角的「**開始**」，找到 **DeskPebble**，點一下打開它。
 
@@ -317,6 +317,7 @@ npm run tauri build -- --bundles nsis
    ```
 
 3. 照[第 10 步](#第-10-步安裝-deskpebble)，再安裝一次新的安裝檔。你的事件和便條不會不見，因為它們存在另一個地方。
+4. 如果安裝程式說電腦裡有較舊的版本（an older version，例如從 0.1.0 更新到 0.5.0 時），請選「**Do not uninstall**」（不要解除安裝），再按 **Next**。畫面一開始選的是「Uninstall before installing」（先解除安裝），那樣會關掉「開機時啟動」。萬一進了解除安裝的畫面，**不要勾選**刪除程式資料的那個框，不然你的事件和便條會不見。
 
 ---
 

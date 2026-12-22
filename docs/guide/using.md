@@ -52,11 +52,14 @@ Click the icon and this menu appears (the app shows the Chinese labels; the Engl
 日曆背景不透明度  ▸          Calendar background opacity
 便條背景不透明度  ▸          Note background opacity
 ──────────────────
+About                       Name, version and build date
 開機時啟動                  Start at login
 結束 DeskPebble             Quit DeskPebble
 ```
 
-You can also **right-click the calendar** to get the same menu.
+You can also **right-click the calendar** to get the same menu, without "About".
+
+"About" shows the DeskPebble icon, the app's name, its version and the day it was built.
 
 ## 3. Move, resize and lock
 

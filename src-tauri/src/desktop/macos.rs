@@ -5,8 +5,11 @@ use std::sync::Once;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{ffi, msg_send, sel, AnyThread, MainThreadMarker};
 use objc2_app_kit::{NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow, NSWindowCollectionBehavior};
+use objc2_core_foundation::{
+    kCFUserNotificationPlainAlertLevel, CFString, CFUserNotification, CFURL,
+};
 use objc2_foundation::NSRect;
-use tauri::WebviewWindow;
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -156,4 +159,32 @@ unsafe extern "C-unwind" fn mouse_event(this: &AnyObject, cmd: Sel, event: *mut 
     SKIP_INPUT_METHOD.set(!composing);
     unsafe { imp(this, cmd, event) };
     SKIP_INPUT_METHOD.set(false);
+}
+
+/// A system dialog with the app's own icon and one button; returns when it
+/// is closed, so never call it on the main thread. (The dialog plugin only
+/// has the system's icons, such as an exclamation mark.)
+pub fn show_info(app: &AppHandle, title: &str, message: &str) {
+    // The icon file of the app bundle; there is none under `tauri dev`.
+    let icon = app.path().resource_dir().ok().map(|dir| dir.join("icon.icns"));
+    let icon = icon.filter(|path| path.is_file()).and_then(CFURL::from_file_path);
+    let text = CFString::from_str;
+    let mut response = 0;
+    // SAFETY: every argument is a live object of the right type, or null
+    // where the function allows it.
+    unsafe {
+        CFUserNotification::display_alert(
+            0.0, // no time limit
+            kCFUserNotificationPlainAlertLevel,
+            icon.as_deref(),
+            None,
+            None,
+            Some(&text(title)),
+            Some(&text(message)),
+            Some(&text("確定")),
+            None,
+            None,
+            &mut response,
+        );
+    }
 }
