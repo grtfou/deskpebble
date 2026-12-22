@@ -19,7 +19,11 @@ use tauri::{Manager, RunEvent};
 const QUIT_FLAG: &str = "--quit";
 
 fn main() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Its shortcuts work although the menu bar never shows (see `app_menu`).
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(tray::app_menu);
+    let app = builder
         // Must be the first plugin: a second launch just exits, so two
         // copies never write the same files.
         // Opening DeskPebble again while it runs shows hidden windows;
@@ -50,6 +54,8 @@ fn main() {
             commands::create_note,
             commands::show_note_menu,
             commands::open_editor,
+            commands::editor_target,
+            commands::editor_shows,
             commands::show_tooltip,
             commands::tooltip_ready,
             commands::place_tooltip,
@@ -81,6 +87,7 @@ fn main() {
             };
             app.manage(state::AppState::load(&dir)?);
             app.manage(popups::Tooltip::default());
+            app.manage(popups::Editor::default());
             // Windows: brings desk windows back after Win+D (backup measure).
             desktop::watch_show_desktop();
 
@@ -91,10 +98,13 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while starting DeskPebble");
 
-    app.run(|_app, event| {
+    app.run(|_app, event| match event {
         // Deleting the last window must not quit; only the menu's Quit does.
-        if let RunEvent::ExitRequested { code: None, api, .. } = event {
-            api.prevent_exit();
-        }
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        // macOS: opening DeskPebble again tells the running copy, instead of
+        // starting a second one (see the single-instance plugin above).
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } if window_manager::is_hidden() => window_manager::set_hidden(_app, false),
+        _ => {}
     });
 }

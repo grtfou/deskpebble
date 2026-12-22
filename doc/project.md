@@ -24,7 +24,8 @@ Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no sig
 - Event overview (事件總覽), from the menu: date and title of every event; click one to edit it, or its trash can (two clicks) to delete it; no adding. Yearly events are in their own section at the top (January to December), the others below by end date, latest first.
 - Hover popup: our own window, not the native tooltip; appears after about 0.3 s.
 - Success toast: after an event is added, changed or deleted, 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 with a check mark in a dark rounded box, in the middle of the window where it happened (the editor or the overview); about 1.2 s, then a 0.3 s fade; clicks go through it. It uses the hover popup's window.
-- Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave; asks before deleting.
+- Text not yet saved in the event editor: closing it, or going to another day or event, first asks in a bar at the bottom (save, discard, keep editing).
+- Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave, with a red line at the bottom while saving fails (over 100,000 characters, or the file cannot be written); asks before deleting.
 - Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login. No settings window.
 
 Not in v1: lunar calendar, public holidays, light/dark themes, sync, italics/underline/lists in notes.
@@ -67,9 +68,9 @@ Tauri 2 (Rust) + TypeScript + Vite. No frontend framework, because every window 
 | `editor` (event editor) | made when a date is clicked, destroyed when closed |
 | `overview` (event overview) | made from the menu, destroyed when closed |
 
-A calendar or note window that closes by accident (not deleted, not quitting) is rebuilt after about 2 s.
+A calendar or note window that closes by accident (not deleted, not quitting) is rebuilt after about 2 s. After startup, one window is built at a time (`window_manager::building`, never locked on the main thread).
 
-**Data flow.** Rust holds the only copy of the data (`state.rs`). Pages read and write it through Tauri commands (`src/shared/api.ts` → `commands.rs`) and never touch files. After a change, Rust emits an event so the affected windows redraw.
+**Data flow.** Rust holds the only copy of the data (`state.rs`). Pages read and write it through Tauri commands (`src/shared/api.ts` → `commands.rs`) and never touch files. After a change, Rust emits an event so the affected windows redraw. What the user typed (events, note text) goes through `AppState::try_update`: if the file cannot be written, the change is undone and the page gets the error.
 
 **Data files.** In the app data folder (macOS `~/Library/Application Support/com.deskpebble.desktop/`, Windows `%APPDATA%\com.deskpebble.desktop\`): `events.json`, `notes.json`, `settings.json`, each with a `schemaVersion` and an upgrade path.
 - Writes go to `*.tmp`, are flushed to disk, then renamed over the file (on Windows the rename is retried for up to 0.2 s).
@@ -79,10 +80,10 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 - Only `occurrences.rs` works out on which days an event shows; the calendar, the editor's list and the popup all ask it.
 - A window whose title bar is off every screen (for example, an unplugged monitor) moves back to the main screen at launch and on "Show all".
 
-**Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, and the escapes `\*`, `\[`, `\]`, `\\`. The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
+**Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, the escapes `\*`, `\[`, `\]`, `\\`, and `https\://…` for a URL that is not a link (after "移除連結", Remove link; `<span data-plain-url>` in the editor). The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
 
 **Desktop layer** (`src-tauri/src/desktop/`)
-- macOS (`macos.rs`): Accessory app (no Dock, no Cmd+Tab); window level just above the desktop icons; shown on every Space and not pushed away by Mission Control. Mouse events skip the input method unless text is being composed (this fixed multi-second selection lag with a 1000 Hz mouse and a third-party input method). An extra mouse-tracking area keeps hover working while the app is in the background. Transparent windows need `macOSPrivateApi`.
+- macOS (`macos.rs`): Accessory app (no Dock, no Cmd+Tab); window level just above the desktop icons; shown on every Space and not pushed away by Mission Control. Mouse events skip the input method unless text is being composed (this fixed multi-second selection lag with a 1000 Hz mouse and a third-party input method). An extra mouse-tracking area keeps hover working while the app is in the background. Transparent windows need `macOSPrivateApi`. The app has its own menu (`tray::app_menu`), which never shows but gives the windows their shortcuts (⌘Q quits like the tray menu, ⌘W, the editing keys).
 - Windows (`win.rs`, built and checked on Windows 10 on 2026-12-18): `WS_EX_TOOLWINDOW` (no taskbar, no Alt+Tab); owner set to the desktop window (Progman) so Win+D does not hide the windows, set again after Explorer restarts; a fallback that shows the windows again when the desktop comes to the front; WebView2 low-memory mode while a window is not focused.
 - Windows installer (`windows/hooks.nsh`): before copying files (and before uninstalling), it starts the installed copy with `--quit`, which quits the running one as the menu does, and waits for it (5 s at most, then 3 s for WebView2). Otherwise the installer's own check makes the running copy exit at once, without saving the notes' last half second.
 
@@ -137,6 +138,6 @@ scripts/measure-mem.sh deskpebble 60    # macOS: memory and CPU over 60 s
 Each one also has a Traditional Chinese copy (`name.zh-TW.md`). They were first written in Chinese; the English versions were added on 2026-12-15.
 
 - README.md: what DeskPebble is, links to the documents below, developer commands.
-- docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase (appendices C–K).
+- docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase (appendices C–M).
 - docs/windows-build.md: steps to build, test and report on Windows 10.
 - docs/guide/: beginner guides (using.md, build-mac.md, build-windows.md).

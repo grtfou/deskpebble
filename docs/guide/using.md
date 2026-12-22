@@ -180,13 +180,15 @@ New events are added on the calendar, not here. Press **Esc** to close the windo
 
 Click "**關閉**" (Close), or press **Esc** in the top-left corner of the keyboard.
 
+If you typed something and haven't saved it, the bottom of the window asks first: "**儲存**" (Save), "**放棄**" (Discard) or "**繼續編輯**" (Keep editing). It asks the same when you click another date or event.
+
 ## 6. Write notes
 
 **Add a note**
 
 Click the icon, then click "**新增便條**" (New note). A yellow note appears right next to the calendar (on its left if there is no room on the right, or below or above it). If you add several, each new one sits a little lower, so they don't cover each other completely. Just start typing.
 
-Notes **save automatically**. You don't need to click save.
+Notes **save automatically**. You don't need to click save. If a note can't be saved (for example, it is longer than 100,000 characters), a red line at the bottom says why.
 
 **Make words bold**
 
@@ -223,7 +225,7 @@ Right-click a note to see these choices:
 
 - 粗體 (Bold)
 - 設定連結… (Set link…)
-- 移除連結 (Remove link; only shown when the cursor is on a link)
+- 移除連結 (Remove link; only shown when the cursor is on a link). A web address then stays plain text; to make it a link again, use "設定連結…" (Set link…)
 - 紙張顏色 (Paper color)
 - 新增便條 (New note)
 - 刪除便條… (Delete note…)

@@ -82,6 +82,56 @@ test("bare URLs become links", () => {
   ]);
 });
 
+// ---- a URL whose link was removed
+
+const plain = (t: string, bold = false) => ({ text: t, bold, href: null, plain: true as const });
+
+test("a plain URL stays plain after saving and reading", () => {
+  assert.deepEqual(parse("看 https\\://a.com/x 和 https://b.com"), [
+    [
+      { text: "看 ", bold: false, href: null },
+      plain("https://a.com/x"),
+      { text: " 和 ", bold: false, href: null },
+      { text: "https://b.com", bold: false, href: "https://b.com" },
+    ],
+  ]);
+  for (const md of ["https\\://a.com", "**https\\://a.com** 好", "https\\://a.com https\\://b.com", "http\\://a.com/\\*x"]) {
+    assert.equal(serialize(parse(md)), md);
+    assert.equal(throughEditor(md), md);
+  }
+});
+
+test("only the first URL of a plain piece is plain", () => {
+  const span = el("span", { "data-plain-url": "" }, "看 https://a.com 和 https://b.com");
+  assert.equal(toMarkdown(root(span)), "看 https\\://a.com 和 https://b.com");
+  // Text without a URL needs no mark; a link inside is still a link.
+  assert.equal(toMarkdown(root(el("span", { "data-plain-url": "" }, "文字"))), "文字");
+  assert.equal(
+    toMarkdown(root(el("span", { "data-plain-url": "" }, el("a", { href: "https://a.com" }, "https://a.com")))),
+    "https://a.com",
+  );
+  // A piece split into several text nodes is still one.
+  assert.equal(toMarkdown(root(el("span", { "data-plain-url": "" }, "https", "://a.com"))), "https\\://a.com");
+});
+
+test("a link right after a plain URL stays a link", () => {
+  const span = el("span", { "data-plain-url": "" }, "https://a.com");
+  const link = el("a", { href: "https://b.com" }, "https://b.com");
+  const md = "https\\://a.com[https://b.com](https://b.com)";
+  assert.equal(toMarkdown(root(span, link)), md);
+  assert.equal(serialize(parse(md)), md);
+  // Also when more was typed in between; not when the URL has ended.
+  assert.equal(toMarkdown(root(span, "/x", link)), "https\\://a.com/x[https://b.com](https://b.com)");
+  assert.equal(toMarkdown(root(span, " ", link)), "https\\://a.com https://b.com");
+  assert.equal(toMarkdown(root("https://", link)), "https://[https://b.com](https://b.com)");
+  assert.equal(toMarkdown(root(link, ".", span)), "[https://b.com](https://b.com).https\\://a.com");
+});
+
+test("a backslash the user typed before a colon is kept", () => {
+  assert.equal(toMarkdown(root("a\\://b")), "a\\\\://b");
+  assert.equal(throughEditor("https\\\\://a.com"), "https\\\\://a.com");
+});
+
 test("a link followed by URL characters is written in brackets", () => {
   const lines = [
     [
@@ -149,6 +199,21 @@ test("bare URLs in typed text", async () => {
     { start: 20, end: 32 },
   ]);
   assert.deepEqual(findBareUrls("https:// 不算"), []);
+});
+
+test("a closing parenthesis belongs to a bare URL only when it opened in it", async () => {
+  const { findBareUrls } = await import("../src/shared/markdown.ts");
+  const urls = (text: string) => findBareUrls(text).map(({ start, end }) => text.slice(start, end));
+  assert.deepEqual(urls("https://example.com/Mercury_(planet)"), ["https://example.com/Mercury_(planet)"]);
+  assert.deepEqual(urls("(https://example.com/a_(b))."), ["https://example.com/a_(b)"]);
+  assert.deepEqual(urls("(見 https://example.com/x)"), ["https://example.com/x"]);
+  for (const md of ["https://example.com/a_(b)", "看 (https://example.com/a_(b)). 好"]) assert.equal(throughEditor(md), md);
+  // A link saved without its ")" by an older version stays what it was.
+  const cut = [[
+    { text: "https://example.com/a_(b", bold: false, href: "https://example.com/a_(b" },
+    { text: ")", bold: false, href: null },
+  ]];
+  assert.equal(serialize(cut), "[https://example.com/a_(b](https://example.com/a_%28b))");
 });
 
 test("the link box accepts addresses without a scheme", async () => {

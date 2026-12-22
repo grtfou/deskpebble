@@ -72,15 +72,20 @@ impl Store {
         }
 
         let broken = self.path(T::FILE, &format!(".broken-{}", crate::model::now_compact()));
-        if let Err(err) = fs::rename(&main, &broken) {
+        let kept = fs::rename(&main, &broken).or_else(|_| fs::copy(&main, &broken).map(|_| ()));
+        if let Err(err) = &kept {
             log_error!("cannot keep {}: {err}", main.display());
         }
         match read::<T>(&self.path(T::FILE, ".bak")) {
             Ok(Some(doc)) => {
                 // Put the recovered data back in place right away, so the
                 // next run reads it even if nothing changes in this one.
-                if let Err(err) = self.write(T::FILE, &doc) {
-                    log_error!("cannot restore {}: {err}", main.display());
+                // Not over a file that could not be kept: it may be fine, and
+                // only locked. The first save copies it to `.bak`.
+                if kept.is_ok() {
+                    if let Err(err) = self.write(T::FILE, &doc) {
+                        log_error!("cannot restore {}: {err}", main.display());
+                    }
                 }
                 (doc, Loaded::FromBackup { broken })
             }
@@ -145,9 +150,24 @@ fn rename_retrying(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// The file's text, tried again for up to 0.2 s when it cannot be read just
+/// now (see `rename_retrying`): a good file must not be taken as broken.
+fn read_retrying(path: &Path) -> io::Result<String> {
+    let mut retries = 4;
+    loop {
+        match fs::read_to_string(path) {
+            Err(err) if retries > 0 && !matches!(err.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData) => {
+                retries -= 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
 /// `Ok(None)` when the file does not exist.
 fn read<T: Document>(path: &Path) -> Result<Option<T>, String> {
-    let text = match fs::read_to_string(path) {
+    let text = match read_retrying(path) {
         Ok(text) => text,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(err.to_string()),

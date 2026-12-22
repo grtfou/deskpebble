@@ -95,7 +95,10 @@ function show(content: PopupContent): void {
   }
 }
 
-void listen<PopupContent>("popup-show", (e) => show(e.payload));
-void api.tooltipReady().then((content) => {
-  if (content) show(content);
-});
+// Asks for the content only once it can hear about newer ones, so none that
+// is sent in between is missed.
+void listen<PopupContent>("popup-show", (e) => show(e.payload))
+  .then(() => api.tooltipReady())
+  .then((content) => {
+    if (content) show(content);
+  });

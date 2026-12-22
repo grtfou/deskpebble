@@ -140,11 +140,18 @@ unsafe extern "system" fn on_foreground(
     if class != "WorkerW" && class != "Progman" {
         return;
     }
-    let mut desk = DESK.lock().unwrap();
-    // SAFETY: handles are only checked, re-owned or shown; closed ones are
-    // dropped first.
+    // A copy, so the lock is free again below: changing the owner and showing
+    // a window can run other work of this thread, such as this function
+    // again, and that would wait for the lock forever.
+    let desk = {
+        let mut desk = DESK.lock().unwrap();
+        // SAFETY: only checks the handle; closed windows are dropped.
+        desk.retain(|&raw| unsafe { IsWindow(Some(HWND(raw as _))) }.as_bool());
+        desk.clone()
+    };
+    // SAFETY: handles of ours that were just checked, on their own thread;
+    // they are only re-owned or shown.
     unsafe {
-        desk.retain(|&raw| IsWindow(Some(HWND(raw as _))).as_bool());
         let owner = if *USE_OWNER { desktop_window() } else { None };
         for &raw in desk.iter() {
             let hwnd = HWND(raw as _);

@@ -24,7 +24,8 @@ DeskPebble 是什麼、在這個專案工作的規則，以及程式的架構。
 - 事件總覽，從選單開啟：列出每個事件的日期和標題；點事件可以修改，點垃圾桶（要點兩下）可以刪除；不能新增。循環事件獨立一區放最上面（1 月到 12 月），其他事件在下面，依到期日由晚到早。
 - Hover 浮窗：自己做的視窗，不用系統內建的提示；約 0.3 秒後出現。
 - 成功提示框：新增、修改、刪除事件後，在動作所在視窗（編輯視窗或事件總覽）的正中央，以深色圓角框顯示打勾和「已新增事件」、「已儲存變更」或「已刪除事件」；約 1.2 秒後花 0.3 秒淡出；點擊會穿過它。它用 hover 浮窗的視窗。
-- 便條：可以開很多張，一張一個視窗；新便條出現在日曆旁邊（右邊，放不下改左邊、下面、上面；那裡已經有便條就錯開 30 px；一定在日曆所在的螢幕上）；沒有標題欄位（要標題就用粗體）；8 種紙色；粗體和連結（只接受 `http`、`https`、`mailto`）；貼上一律變成純文字；自動存檔；刪除前會先詢問。
+- 事件編輯視窗有還沒儲存的文字時：關閉、換到另一天或另一個事件之前，先在底部用一列詢問（儲存、放棄、繼續編輯）。
+- 便條：可以開很多張，一張一個視窗；新便條出現在日曆旁邊（右邊，放不下改左邊、下面、上面；那裡已經有便條就錯開 30 px；一定在日曆所在的螢幕上）；沒有標題欄位（要標題就用粗體）；8 種紙色；粗體和連結（只接受 `http`、`https`、`mailto`）；貼上一律變成純文字；自動存檔，存不了的時候（超過 100,000 字，或檔案寫不進去）底部顯示一行紅字；刪除前會先詢問。
 - 共通：鎖定位置；日曆和便條的背景透明度分開設定；系統匣選單（macOS 選單列、Windows 通知區），在日曆上按右鍵也會出現；開機時啟動。沒有設定視窗。
 
 第一版不做：農曆、國定假日、深淺色主題、同步、便條的斜體／底線／清單。
@@ -67,9 +68,9 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 | `editor`（事件編輯視窗） | 點日期時建立，關閉就銷毀 |
 | `overview`（事件總覽） | 從選單開啟時建立，關閉就銷毀 |
 
-日曆或便條視窗如果意外被關掉（不是刪除、也不是結束程式），約 2 秒後會自動重建。
+日曆或便條視窗如果意外被關掉（不是刪除、也不是結束程式），約 2 秒後會自動重建。啟動之後，一次只建立一個視窗（`window_manager::building`，絕不在主執行緒上鎖）。
 
-**資料流。** 資料只有 Rust 端的那一份（`state.rs`）。網頁透過 Tauri command 讀寫（`src/shared/api.ts` → `commands.rs`），不直接碰檔案。資料改變後，Rust 發出事件，讓相關的視窗重畫。
+**資料流。** 資料只有 Rust 端的那一份（`state.rs`）。網頁透過 Tauri command 讀寫（`src/shared/api.ts` → `commands.rs`），不直接碰檔案。資料改變後，Rust 發出事件，讓相關的視窗重畫。使用者輸入的內容（事件、便條文字）經過 `AppState::try_update`：檔案寫不進去時，會復原這次修改，並把錯誤告訴網頁。
 
 **資料檔。** 放在 App 的資料夾（macOS `~/Library/Application Support/com.deskpebble.desktop/`，Windows `%APPDATA%\com.deskpebble.desktop\`）：`events.json`、`notes.json`、`settings.json`，每個都有 `schemaVersion` 和版本升級的轉換。
 - 寫檔時先寫進 `*.tmp`，寫到磁碟後再改名蓋過原檔（Windows 上改名失敗會重試，最多 0.2 秒）。
@@ -79,10 +80,10 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 - 事件顯示在哪些天，只由 `occurrences.rs` 計算；月曆、編輯視窗的列表和浮窗都問它。
 - 視窗的標題列如果不在任何螢幕上（例如外接螢幕拔掉了），啟動時和按「顯示全部」時會移回主螢幕。
 
-**便條格式。** Markdown 的一部分：`**粗體**`、`[文字](網址)`、單獨的網址顯示成連結、換行，以及跳脫字元 `\*`、`\[`、`\]`、`\\`。編輯區是 `contenteditable`；`src/shared/markdown.ts` 把 DOM 整理成「一行行的文字片段」，所以 WebKit（macOS）和 Chromium（Windows）存出來的內容一樣。
+**便條格式。** Markdown 的一部分：`**粗體**`、`[文字](網址)`、單獨的網址顯示成連結、換行，跳脫字元 `\*`、`\[`、`\]`、`\\`，以及 `https\://…`，代表不是連結的網址（用過「移除連結」；編輯區裡是 `<span data-plain-url>`）。編輯區是 `contenteditable`；`src/shared/markdown.ts` 把 DOM 整理成「一行行的文字片段」，所以 WebKit（macOS）和 Chromium（Windows）存出來的內容一樣。
 
 **桌面層**（`src-tauri/src/desktop/`）
-- macOS（`macos.rs`）：Accessory 類型的 App（不出現在 Dock 和 Cmd+Tab）；視窗層級在桌面圖示的上一層；每個桌面空間都顯示，Mission Control 不會把它推開。沒有在組字時，滑鼠事件不經過輸入法（修正了使用 1000 Hz 滑鼠和第三方輸入法時，選取文字延遲好幾秒的問題）。另外加了一個滑鼠追蹤區域，讓程式在背景時 hover 也有效。透明視窗需要開啟 `macOSPrivateApi`。
+- macOS（`macos.rs`）：Accessory 類型的 App（不出現在 Dock 和 Cmd+Tab）；視窗層級在桌面圖示的上一層；每個桌面空間都顯示，Mission Control 不會把它推開。沒有在組字時，滑鼠事件不經過輸入法（修正了使用 1000 Hz 滑鼠和第三方輸入法時，選取文字延遲好幾秒的問題）。另外加了一個滑鼠追蹤區域，讓程式在背景時 hover 也有效。透明視窗需要開啟 `macOSPrivateApi`。程式有自己的選單（`tray::app_menu`），不會顯示，但提供視窗的快捷鍵（⌘Q 和選單列的「結束」一樣、⌘W、編輯用的按鍵）。
 - Windows（`win.rs`，2026-12-18 已在 Windows 10 上編譯並測試）：`WS_EX_TOOLWINDOW`（不出現在工作列和 Alt+Tab）；擁有者設成桌面視窗（Progman），按 Win+D 不會被藏起來，檔案總管重新啟動後會重設；備案：桌面變成前景時，把視窗重新顯示出來；視窗沒有焦點時，WebView2 切換成低記憶體模式。
 - Windows 安裝程式（`windows/hooks.nsh`）：複製檔案前（以及解除安裝前），用 `--quit` 啟動已安裝的程式，讓執行中的那份照選單的方式結束，並等它結束（最多 5 秒，再等 3 秒給 WebView2）。不這樣做的話，安裝程式自己的檢查會讓執行中的程式立刻退出，便條最後半秒打的字不會存。
 
@@ -137,6 +138,6 @@ scripts/measure-mem.sh deskpebble 60    # macOS：量 60 秒的記憶體和 CPU
 下列每份文件都另有繁體中文版（`name.zh-TW.md`）。這些文件原本用中文寫成，英文版在 2026-12-15 補上。
 
 - README.md：DeskPebble 是什麼、下列文件的連結、開發者指令。
-- docs/implementation-plan.md：完整設計、決策紀錄、手動測試清單（附錄 A 是 macOS、B 是 Windows），以及每個階段的結果（附錄 C～K）。
+- docs/implementation-plan.md：完整設計、決策紀錄、手動測試清單（附錄 A 是 macOS、B 是 Windows），以及每個階段的結果（附錄 C～M）。
 - docs/windows-build.md：在 Windows 10 上編譯、測試和回報的步驟。
 - docs/guide/：入門教學（using.md、build-mac.md、build-windows.md）。

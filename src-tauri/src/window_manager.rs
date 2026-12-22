@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -27,6 +27,16 @@ fn note_id(label: &str) -> Option<&str> {
 /// The calendar or a note (not the editor or the hover popup).
 fn is_desk_window(label: &str) -> bool {
     label == CALENDAR || note_id(label).is_some()
+}
+
+/// Held while a window is looked up and, if missing, built. Building waits
+/// for the main thread, so without this two threads could both find no
+/// window (a double click on a date) and build it twice; it also keeps one
+/// WebView from being built in the middle of another. Never taken on the
+/// main thread, which would then wait for itself.
+pub fn building() -> MutexGuard<'static, ()> {
+    static BUILDING: Mutex<()> = Mutex::new(());
+    BUILDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Opens the calendar and every saved note, moving any window that ended
@@ -95,6 +105,7 @@ fn rebuild_later(app: &AppHandle, label: String) {
     std::thread::spawn(move || {
         // Give Explorer time to bring the desktop back first.
         std::thread::sleep(Duration::from_secs(2));
+        let _one_at_a_time = building();
         if QUITTING.load(Ordering::SeqCst) || app.get_webview_window(&label).is_some() {
             return;
         }
@@ -170,6 +181,7 @@ pub fn create_note(app: &AppHandle) -> tauri::Result<()> {
     if state.settings.lock().unwrap().locked {
         set_locked(app, false);
     }
+    let _one_at_a_time = building();
     let window = create_desk_window(app, &note_label(&note.id), "note/index.html", geometry, false)?;
     window.set_focus()?;
     Ok(())
@@ -233,6 +245,9 @@ fn create_desk_window(
         .shadow(false)
         .skip_taskbar(true)
         .resizable(!locked)
+        // A double click on the drag strip (or, on Windows, a drag to the
+        // top of the screen) must not make it fill the screen.
+        .maximizable(false)
         .focused(false)
         .visible(false);
 
@@ -332,6 +347,10 @@ impl GeometrySaver {
 
 fn save_geometry(app: &AppHandle, label: &str) {
     let Some(window) = app.get_webview_window(label) else { return };
+    // Windows puts a minimized window far off every screen.
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
     let (Ok(pos), Ok(size), Ok(scale)) = (window.outer_position(), window.inner_size(), window.scale_factor()) else {
         return;
     };

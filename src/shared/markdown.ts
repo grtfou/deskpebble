@@ -3,6 +3,7 @@
  *
  *   **bold**          [text](https://…)     bare https://… links
  *   line breaks       escapes: \*  \[  \]  \\
+ *   https\://…        a URL that is not a link ("Remove link")
  *
  * Both directions go through `Line[]` (each line a list of styled
  * segments), so the different HTML that WebKit and Chromium produce while
@@ -13,7 +14,11 @@ export interface Segment {
   text: string;
   bold: boolean;
   href: string | null;
+  /** The first URL in `text` stays plain text, not a link. */
+  plain?: true;
 }
+/** Marks the element around such a URL in the editor. */
+export const PLAIN_URL = "data-plain-url";
 export type Line = Segment[];
 
 /** Only http, https and mailto links are kept. */
@@ -23,9 +28,18 @@ export function safeHref(url: string | null | undefined): string | null {
 }
 
 // A bare URL runs over printable ASCII; CJK text or full-width punctuation
-// right after it ends it. Trailing sentence punctuation is not part of it.
+// right after it ends it. Trailing sentence punctuation is not part of it,
+// except a ")" that closes a "(" of the URL: ".../Mercury_(planet)".
 const BARE_URL = /https?:\/\/[^\s<>"[\]\u0080-\uffff]+/g;
-const TRAILING = /[.,;:!?'")\]}]+$/;
+/** Text that ends inside a URL, or just after "https://": what is added to it
+ *  belongs to the URL. */
+const OPEN_URL = new RegExp(BARE_URL.source.replace(/\+$/, "*$"));
+
+function trimUrl(url: string): string {
+  const count = (c: string) => url.split(c).length - 1;
+  while (/[.,;:!?'")\]}]$/.test(url) && !(url.endsWith(")") && count("(") >= count(")"))) url = url.slice(0, -1);
+  return url;
+}
 
 const ESCAPABLE = "\\*[]";
 const escapeText = (s: string) => s.replace(/[\\*[\]]/g, "\\$&");
@@ -40,14 +54,21 @@ function parseLine(src: string): Line {
   const out: Line = [];
   let bold = false;
   let buf = "";
+  /** Where in `buf` the escaped colons of plain URLs are. */
+  let colons: number[] = [];
   const flush = () => {
-    if (buf) pushText(out, buf, bold);
+    if (buf) pushText(out, buf, bold, colons);
     buf = "";
+    colons = [];
   };
   for (let i = 0; i < src.length; ) {
     const c = src[i];
     if (c === "\\" && i + 1 < src.length && ESCAPABLE.includes(src[i + 1])) {
       buf += src[i + 1];
+      i += 2;
+    } else if (src.startsWith("\\://", i)) {
+      colons.push(buf.length);
+      buf += ":";
       i += 2;
     } else if (c === "*" && src[i + 1] === "*") {
       flush();
@@ -90,7 +111,7 @@ function matchLink(src: string, start: number): { text: string; href: string; en
 export function findBareUrls(text: string): { start: number; end: number }[] {
   const found: { start: number; end: number }[] = [];
   for (const m of text.matchAll(BARE_URL)) {
-    const url = m[0].replace(TRAILING, "");
+    const url = trimUrl(m[0]);
     if (safeHref(url)) found.push({ start: m.index!, end: m.index! + url.length });
   }
   return found;
@@ -108,12 +129,15 @@ export function linkFromInput(input: string): string | null {
   return safeHref(`https://${s}`);
 }
 
-/** Plain text, with bare URLs turned into links. */
-function pushText(out: Line, text: string, bold: boolean): void {
+/** Plain text, with bare URLs turned into links, except those whose colon
+ *  is at one of `colons`. */
+function pushText(out: Line, text: string, bold: boolean, colons: number[]): void {
   let last = 0;
   for (const { start, end } of findBareUrls(text)) {
     if (start > last) out.push({ text: text.slice(last, start), bold, href: null });
-    out.push({ text: text.slice(start, end), bold, href: text.slice(start, end) });
+    const url = text.slice(start, end);
+    if (colons.includes(start + url.indexOf(":"))) out.push({ text: url, bold, href: null, plain: true });
+    else out.push({ text: url, bold, href: url });
     last = end;
   }
   if (last < text.length) out.push({ text: text.slice(last), bold, href: null });
@@ -129,26 +153,45 @@ function serializeLine(line: Line): string {
   const segs = merge(line);
   let out = "";
   let bold = false;
+  /** The text since the last link or change of bold. */
+  let run = "";
   segs.forEach((seg, i) => {
     // One ** pair around each bold run, not around each piece.
     if (seg.bold !== bold) {
       out += "**";
       bold = seg.bold;
+      run = "";
     }
     // What follows in the output: a change of bold starts with "**".
-    const next = segs[i + 1];
-    const following = !next || next.bold !== seg.bold ? "" : (next.href ?? next.text);
-    out += seg.href ? linkText(seg as Segment & { href: string }, following) : escapeText(seg.text);
+    const change = segs.findIndex((s, k) => k > i && s.bold !== seg.bold);
+    const following = segs.slice(i + 1, change < 0 ? undefined : change).map((s) => s.href ?? s.text).join("");
+    if (seg.href) {
+      // Right after a URL that is not a link, a bare one would join it.
+      out += linkText(seg as Segment & { href: string }, following, OPEN_URL.test(run));
+      run = "";
+    } else {
+      out += seg.plain ? plainText(seg.text) : escapeText(seg.text);
+      run += seg.text;
+    }
   });
   return bold ? out + "**" : out;
 }
 
+/** Text whose first URL must not be read back as a link. */
+function plainText(text: string): string {
+  const url = findBareUrls(text)[0];
+  if (!url) return escapeText(text);
+  const colon = text.indexOf(":", url.start);
+  return `${escapeText(text.slice(0, colon))}\\${escapeText(text.slice(colon))}`;
+}
+
 /** A link whose text is its own URL is written bare, when it would be read
- *  back as exactly that link; otherwise `[text](url)`. */
-function linkText(seg: Segment & { href: string }, following: string): string {
-  if (seg.text === seg.href && !/[\\*[\]]/.test(seg.href)) {
+ *  back as exactly that link; otherwise `[text](url)`. `inUrl`: the text
+ *  before it ends inside a URL. */
+function linkText(seg: Segment & { href: string }, following: string, inUrl: boolean): string {
+  if (!inUrl && seg.text === seg.href && !/[\\*[\]]/.test(seg.href)) {
     const m = (seg.href + following).match(new RegExp("^" + BARE_URL.source));
-    if (m && m[0].replace(TRAILING, "") === seg.href) return seg.href;
+    if (m && trimUrl(m[0]) === seg.href) return seg.href;
   }
   const url = seg.href.replace(/[()\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
   return `[${escapeText(seg.text)}](${url})`;
@@ -160,7 +203,9 @@ function merge(line: Line): Line {
   for (const seg of line) {
     if (!seg.text) continue;
     const prev = out[out.length - 1];
-    if (prev && prev.bold === seg.bold && prev.href === seg.href) prev.text += seg.text;
+    // Two plain URLs stay apart: only the first one of a piece is plain.
+    const apart = prev?.plain !== seg.plain || (seg.plain && findBareUrls(seg.text).length > 0);
+    if (prev && prev.bold === seg.bold && prev.href === seg.href && !apart) prev.text += seg.text;
     else out.push({ ...seg });
   }
   return out;
@@ -189,17 +234,17 @@ export function linesFromDom(root: DomNode): Line[] {
   const current = () => lines[lines.length - 1];
   const hasText = () => current().length > 0;
 
-  const walkChildren = (node: DomNode, bold: boolean, href: string | null) => {
+  const walkChildren = (node: DomNode, bold: boolean, href: string | null, plain: boolean) => {
     const kids = Array.from(node.childNodes);
     let last = kids.length - 1;
     while (last >= 0 && kids[last].nodeType === 3 && !kids[last].nodeValue) last--;
-    kids.forEach((kid, i) => walk(kid, bold, href, i === last));
+    kids.forEach((kid, i) => walk(kid, bold, href, plain, i === last));
   };
 
-  const walk = (node: DomNode, bold: boolean, href: string | null, isLast: boolean) => {
+  const walk = (node: DomNode, bold: boolean, href: string | null, plain: boolean, isLast: boolean) => {
     if (node.nodeType === 3) {
       const text = (node.nodeValue ?? "").replace(/\u00a0/g, " ").replace(/[\u200b\ufeff]/g, "");
-      if (text) current().push({ text, bold, href });
+      if (text) current().push(plain && !href ? { text, bold, href, plain } : { text, bold, href });
       return;
     }
     if (node.nodeType !== 1) return;
@@ -219,11 +264,11 @@ export function linesFromDom(root: DomNode): Line[] {
     if (weight) b = weight === "bold" || weight === "bolder" || Number(weight) >= 600;
     const h = name === "A" ? (safeHref(node.getAttribute?.("href")) ?? href) : href;
 
-    walkChildren(node, b, h);
+    walkChildren(node, b, h, plain || (node.getAttribute?.(PLAIN_URL) ?? null) !== null);
     if (block && hasText()) lines.push([]);
   };
 
-  walkChildren(root, false, null);
+  walkChildren(root, false, null, false);
   if (lines.length > 1 && !hasText()) lines.pop();
   return lines.map(merge);
 }
@@ -243,6 +288,11 @@ export function renderInto(el: HTMLElement, lines: Line[], doc: Document): void 
         a.setAttribute("href", seg.href);
         a.append(node);
         node = a;
+      } else if (seg.plain) {
+        const span = doc.createElement("span");
+        span.setAttribute(PLAIN_URL, "");
+        span.append(node);
+        node = span;
       }
       if (seg.bold) {
         const b = doc.createElement("b");

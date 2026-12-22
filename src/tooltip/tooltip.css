@@ -14,6 +14,8 @@
   color: #f2f2f2;
   font-size: 12px;
   line-height: 1.45;
+  /* A long URL in a title or note wraps instead of running out of the box. */
+  word-break: break-word;
 }
 
 .tip-date {

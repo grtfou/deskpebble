@@ -110,6 +110,40 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu)> {
     Ok((menu, TrayMenu { lock, hidden, autostart, calendar_opacity: calendar_steps, note_opacity: note_steps }))
 }
 
+/// macOS: the app's own menu. It never shows (no Dock icon, no menu bar),
+/// but its shortcuts work in every window. Tauri's default one would quit
+/// without saving the last half second of typing (Cmd+Q) and hide the
+/// windows without the tray menu knowing (Cmd+H).
+#[cfg(target_os = "macos")]
+pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    Menu::with_items(
+        app,
+        &[
+            &Submenu::with_items(
+                app,
+                "DeskPebble",
+                true,
+                &[&MenuItem::with_id(app, "tray:quit", "結束 DeskPebble", true, Some("CmdOrCtrl+Q"))?],
+            )?,
+            &Submenu::with_items(
+                app,
+                "編輯",
+                true,
+                &[
+                    &PredefinedMenuItem::undo(app, None)?,
+                    &PredefinedMenuItem::redo(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::cut(app, None)?,
+                    &PredefinedMenuItem::copy(app, None)?,
+                    &PredefinedMenuItem::paste(app, None)?,
+                    &PredefinedMenuItem::select_all(app, None)?,
+                ],
+            )?,
+            &Submenu::with_items(app, "視窗", true, &[&PredefinedMenuItem::close_window(app, None)?])?,
+        ],
+    )
+}
+
 /// Every menu click (tray and note menus) comes here.
 pub fn on_menu_event(app: &AppHandle, id: &str) {
     match id {

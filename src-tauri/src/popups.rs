@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewU
 use crate::occurrences::{self, Occurrence};
 use crate::stall::StallWatch;
 use crate::state::AppState;
-use crate::window_manager::CALENDAR;
+use crate::window_manager::{building, CALENDAR};
 
 pub const EDITOR: &str = "editor";
 pub const OVERVIEW: &str = "overview";
@@ -35,30 +35,54 @@ const TITLE_BAR: f64 = 28.0;
 /// What the editor page shows: a day, and the event in the form (none: a
 /// new one).
 #[derive(Clone, Serialize)]
-struct EditorTarget {
+pub struct EditorTarget {
     date: String,
     id: Option<String>,
 }
 
-/// Opens the editor for `date`, or, if it is already open, switches it to
-/// `date` and brings it forward. It goes next to the calendar; for an event
-/// picked in the overview (`id`), next to the overview.
+/// The last target asked for; the editor's page asks for it once it has
+/// loaded, so a date clicked while it loads is not lost.
+#[derive(Default)]
+pub struct Editor(Mutex<Option<EditorTarget>>);
+
+pub fn editor_target(app: &AppHandle) -> Option<EditorTarget> {
+    app.state::<Editor>().0.lock().unwrap().clone()
+}
+
+pub fn editor_shows(app: &AppHandle, date: &str) -> tauri::Result<()> {
+    app.get_webview_window(EDITOR).map_or(Ok(()), |window| window.set_title(&editor_title(date)))
+}
+
+/// Opens the editor for `date`, or, if it is already open, asks its page to
+/// show `date` and brings it forward; the page first asks about text not
+/// yet saved, so the title changes only when it does (`editor_shows`).
+/// It goes next to the calendar; for an event picked in the overview (`id`),
+/// next to the overview.
 pub fn open_editor(app: &AppHandle, date: String, id: Option<String>) -> tauri::Result<()> {
     hide_hover(app);
     let title = editor_title(&date);
     let anchor = if id.is_some() { OVERVIEW } else { CALENDAR };
     let target = EditorTarget { date, id };
-    if let Some(window) = app.get_webview_window(EDITOR) {
-        window.set_title(&title)?;
-        app.emit_to(EDITOR, "editor-open", target)?;
+    *app.state::<Editor>().0.lock().unwrap() = Some(target.clone());
+    let switch_open_one = || -> tauri::Result<bool> {
+        let Some(window) = app.get_webview_window(EDITOR) else { return Ok(false) };
+        app.emit_to(EDITOR, "editor-open", &target)?;
         window.set_focus()?;
+        Ok(true)
+    };
+    if switch_open_one()? {
         return Ok(());
     }
 
-    let watch = StallWatch::start("open the editor", "reading the screen size");
+    let watch = StallWatch::start("open the editor", "waiting for another window to be built");
+    let _one_at_a_time = building();
+    // The second click of a double click: the first one has built it by now.
+    if switch_open_one()? {
+        return Ok(());
+    }
+    watch.step("reading the screen size");
     let size = (EDITOR_SIZE.0, editor_height(app, anchor));
     watch.step("building the window");
-    let script = format!("window.__EDITOR_OPEN__ = {};", serde_json::to_string(&target)?);
     let window = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App("editor/index.html".into()))
         .title(title)
         .inner_size(size.0, size.1)
@@ -67,7 +91,6 @@ pub fn open_editor(app: &AppHandle, date: String, id: Option<String>) -> tauri::
         .maximizable(false)
         .always_on_top(true)
         .visible(false)
-        .initialization_script(script)
         .build()?;
     watch.step("placing the window");
     if let Some((x, y)) = position_beside(app, anchor, size) {
@@ -120,6 +143,7 @@ fn position_beside(app: &AppHandle, label: &str, size: (f64, f64)) -> Option<(i3
 /// Opens the list of all events next to the calendar, or brings it
 /// forward if it is already open.
 pub fn open_overview(app: &AppHandle) -> tauri::Result<()> {
+    let _one_at_a_time = building();
     if let Some(window) = app.get_webview_window(OVERVIEW) {
         return window.set_focus();
     }
@@ -197,16 +221,19 @@ pub struct Tooltip {
 impl Tooltip {
     /// Makes the next show current; `make` gets its number.
     fn begin(&self, make: impl FnOnce(u64) -> PopupContent, anchor: Anchor) -> PopupContent {
+        // Locked before counting: of two shows at once, the later number stays.
+        let mut current = self.current.lock().unwrap();
         let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
         let content = make(seq);
-        *self.current.lock().unwrap() = Some((content.clone(), anchor));
+        *current = Some((content.clone(), anchor));
         content
     }
 
     /// Forgets whatever shows.
     fn clear(&self) {
+        let mut current = self.current.lock().unwrap();
         self.seq.fetch_add(1, Ordering::SeqCst);
-        *self.current.lock().unwrap() = None;
+        *current = None;
     }
 
     /// Forgets a hover popup, but not a toast; true if the window should
@@ -293,8 +320,12 @@ fn send_popup(app: &AppHandle, content: PopupContent) -> tauri::Result<()> {
     if app.get_webview_window(TOOLTIP).is_some() {
         return app.emit_to(TOOLTIP, "popup-show", content);
     }
-    // On a date with events, this window is built before the editor's.
-    let watch = StallWatch::start("open the popup", "building the window");
+    let watch = StallWatch::start("open the popup", "waiting for another window to be built");
+    let _one_at_a_time = building();
+    if app.get_webview_window(TOOLTIP).is_some() {
+        return app.emit_to(TOOLTIP, "popup-show", content);
+    }
+    watch.step("building the window");
     let window = WebviewWindowBuilder::new(app, TOOLTIP, WebviewUrl::App("tooltip/index.html".into()))
         .title("DeskPebble")
         .decorations(false)

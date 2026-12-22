@@ -71,6 +71,9 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Success toast | After an event is added, changed or deleted (in the editor or the overview), a dark, semi-transparent rounded box with a white check mark and white text shows in the middle of that window for about 1.2 s, then fades out. Clicks go through it. Texts: 「已新增事件」 (Event added), 「已儲存變更」 (Changes saved), 「已刪除事件」 (Event deleted) | You asked for this; you chose adding, changing and deleting (2026-12-21); in the middle of the window, not the screen, because that is where the user is looking (you changed it on 2026-12-21) |
 | Window of the toast | The hover popup's window is reused, so the toast costs no extra memory; a hover replaces a toast that is showing | You chose this (2026-12-21) |
 | Installing over a running copy (Windows) | The installer first quits DeskPebble the way the menu does (`--quit`), then waits for it | You approved this (2026-12-22) |
+| Event editor with text not yet saved | Leaving it (closing, another date or event) first asks in a bar at the bottom: save, discard, or keep editing. Nothing changed: no question | You chose this (2026-12-22) |
+| A note that cannot be saved (over 100,000 characters, or the file cannot be written) | A red line at the bottom of the note, until it can be saved again | You chose this (2026-12-22) |
+| "移除連結" (Remove link) on a bare URL | It stays plain text for good. The note format gets one more escape for it, `https\://…` | You chose this (2026-12-22) |
 | Lunar calendar / public holidays | Not done | You confirmed |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
@@ -249,6 +252,7 @@ Only these:
 | A bare `https://…` | Shown as a link automatically |
 | Line break | Line break |
 | `\*`, `\[`, `\]`, `\\` | Escapes |
+| `https\://…` | A URL that is not a link (after "移除連結", Remove link; added 2026-12-22) |
 
 **Conversion**
 - The editor is `contenteditable`.
@@ -645,6 +649,24 @@ You approved this plan on 2026-12-22.
 **Checks (macOS, 2026-12-22, test copy)**: 56 Rust and 37 frontend tests pass; `--quit` with nothing running exits without opening or writing anything; with a copy running, both were gone after 0.6 s; a plain second launch leaves the running copy alone. The installer script can't be built on the Mac: it was only compared with the installer template and plugin of the Tauri version in use.
 
 **Done when**: on Windows, three installs in a row over a running copy that has this fix, started from the last page, don't hang on a click on a date. The first install over an older copy may still hang, since that copy doesn't know `--quit`; quit it from the menu first.
+
+### Follow-up to the second review: unsaved text, save warnings, plain URLs (2026-12-22)
+
+You chose the three behaviours on 2026-12-22 (decision log). Results are in appendix M.
+
+**Event editor: ask before dropping text**
+- The form remembers how it looked when it was filled. "Changed" means it looks different now.
+- Asked when: "關閉" (Close), Esc, the red close button or ⌘W; another date clicked in the calendar, or an event in the overview; another event in the day's list, or "＋ 新增事件" (New event). Clicking the date already on view keeps the form.
+- The bar takes the place of the buttons at the bottom: 「還沒儲存」 (Not saved yet) with 「儲存」 (Save, then go on), 「放棄」 (Discard, then go on) and 「繼續編輯」 (Keep editing). Esc is "keep editing". If saving fails, the form stays with the error.
+- The window's title changes only when the page really shows the other day: `open_editor` no longer sets it, the page asks for it (`editor_shows`).
+- Quitting DeskPebble does not ask.
+
+**Notes: show that saving failed**
+- A red line at the bottom of the note with the reason, e.g. 「超過 100,000 字，新的內容沒有儲存」 (Over 100,000 characters, the new text is not saved). It goes away with the next save that works.
+
+**Notes: a URL that is not a link**
+- In the file: `https\://example.com`, a backslash before the colon. On screen: a `<span data-plain-url>` around it, which the automatic linking leaves alone. Setting a link on it (⌘K) makes it a link again.
+- Older files read as before: a backslash the user typed was always written as `\\`. An older DeskPebble shows the extra backslash, so `notes.json` stays at version 1.
 
 ### Later (v2 candidates)
 Monthly and weekly recurring events, reminders at a set time, .ics import and export.
@@ -1062,3 +1084,42 @@ Verification: all 26 Rust tests and 29 frontend tests pass; on macOS the real ap
 - Deleting from the event overview (opened from the menu, which AI tools cannot open).
 - Typing in the editor right after a save; hovering a date during a toast shows the hover popup normally.
 - Windows: the new item in appendix B.
+
+## Appendix M: second full code review (2026-12-22)
+
+All Rust and frontend files, the configuration, the installer script and the helper scripts were read again. Fixed:
+
+| Problem | Impact | Fix |
+|---|---|---|
+| macOS: Tauri's default app menu was active although it never shows | ⌘Q quit without saving a note's last half second of typing (seen in the test copy); ⌘H hid every window without the tray menu knowing | Our own menu (`tray::app_menu`): ⌘Q quits like "結束 DeskPebble"; no ⌘H; the editing keys and ⌘W stay |
+| While unlocked, a double click on the drag strip maximized the window | The calendar filled the screen, and that size was saved (seen in the test copy) | `maximizable(false)` for the calendar and notes |
+| "儲存" (Save) in the editor accepted a second click or Enter while the first save was running | A double click showed 「標題不能空白」 next to the success toast (seen); if the save was slow, it could add the event twice (from reading the code, not seen) | One save or delete at a time; the second click of a double click and a held Enter are ignored |
+| A failed write still counted as saved | 「已新增事件」 showed, but the change was gone after a restart | `AppState::try_update`: the change is undone and the editor shows 「無法存檔，請再試一次」; for events and note text |
+| After a failed save, a note emptied by the user was taken as already saved | The old text came back after a restart | A failed save is remembered as "nothing stored" and logged |
+| A data file that could not be read for a moment (a virus scanner) was taken as broken; if it could not be renamed either, the older `.bak` was written over it | The changes of the last run could be lost | Reading is tried again for up to 0.2 s; a file that could not be kept is not overwritten at startup |
+| Two threads could build the same window at once (a double click on a date); a date clicked while the editor was loading was missed | Two editors, or the editor showing the wrong day (from reading the code) | One window is built at a time (`window_manager::building`); the editor's page asks for its day once it has loaded (`editor_target`) |
+| macOS: opening DeskPebble again while its windows were hidden did nothing | Appendix G says it shows everything; macOS tells the running copy instead of starting a second one, and that message was not handled | `RunEvent::Reopen` shows the windows |
+| Windows: the Win+D backup held a lock while changing windows | If Windows called it again in the middle, DeskPebble would hang (from reading the code) | The lock is released first |
+| A bare URL lost its closing ")" | Links such as `https://example.com/Mercury_(planet)` opened the wrong page | A ")" that closes a "(" of the URL is kept |
+| Small ones | A year typed as "26" saved an event in the year 26; a long URL ran out of the hover popup; Ctrl+I and Ctrl+U in a note (Windows) showed styles that are not saved; a minimized window's place (Windows) could be saved | Refused with a message; wraps; ignored; not saved |
+
+### Checks
+- 58 Rust and 38 frontend tests pass (2 and 1 of them new); the TypeScript check passes; 200,000 random lines keep their text and bold through the note format.
+- On macOS, in two test copies (before and after the fixes, with their own data folders): the double click on the drag strip, the double click on "儲存" (Save), and typing in a note and quitting at once from the app menu (the item behind ⌘Q). All three went wrong before and are right after. In the fixed copy also: a double click on a date opens one editor; with writing blocked, the editor keeps its form and shows the error, with no toast; `--quit` works.
+- The Windows code was not built.
+
+### For you to confirm
+- macOS: "隱藏全部" (Hide all), then open DeskPebble from Applications: everything shows again.
+- Hover a date whose event has a long URL in its note: it wraps inside the popup.
+- ⌘C, ⌘V, ⌘X, ⌘Z and ⌘A in a note and in the editor, and ⌘W in the editor (the app menu is new).
+- Windows: it builds; Win+D still leaves the calendar and notes in place; double-clicking the drag strip, or dragging a window to the top of the screen, does not maximize it.
+
+### Follow-up: your three choices (2026-12-22)
+
+The design is in section 7. Also fixed: while unlocked, the "固定位置" (Lock position) button covered the left part of the link box.
+- 58 Rust and 42 frontend tests pass (4 new, for plain URLs); 200,000 random lines, now with plain URLs, keep their text, bold and links.
+- Reading the changes again before the commit found two more problems, both fixed: closing the editor, or clicking another date, while a save was still running was forgotten (now done once the save has finished); a link right after a plain URL, or right after another URL and a full stop, was not a link any more after a restart (now written as `[text](url)`). Checked in a test copy: "儲存" (Save) and at once "關閉" (Close) saves and closes; moving an event to another day and deleting one still work.
+- On macOS, in a test copy with its own data folder. Editor: with a title typed, another event in the list, the red close button and another date all showed the bar; Esc went back to the form; "儲存" (Save) saved and then showed the other date, and only then did the title change; a double click on "關閉" (Close) only opened the bar; "放棄" (Discard) closed without saving; with nothing changed, Esc closed at once. Notes: with writing blocked, the red line showed, and it went away with the next save; a URL whose link was removed (by emptying the link box) stayed plain after the note lost focus and after a restart, and was stored as `https\://…`; setting a link on it (⌘K) made it a link again.
+- Not seen on screen: the text of the line for over 100,000 characters (same line, other reason), and "移除連結" (Remove link) in the note's right-click menu (it runs the same code as the emptied link box).
+
+**For you to confirm**: right-click a bare URL in a note → "移除連結" (Remove link), click another window: it stays plain text. ⌘W in the editor with text typed: the bar shows.

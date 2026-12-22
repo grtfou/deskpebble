@@ -105,6 +105,10 @@ impl EventInput {
         if !is_date(&self.date) {
             return Err(format!("日期格式不正確：{}", self.date));
         }
+        // A year typed as "26" arrives as 0026.
+        if self.date.starts_with('0') {
+            return Err("年份請輸入完整的四位數".into());
+        }
         // An end on the first day is a one-day event.
         let end_date = self.end_date.filter(|end| !end.is_empty() && *end != self.date);
         if let Some(end) = &end_date {
@@ -419,6 +423,13 @@ mod tests {
         assert_eq!((&file.events[0].end_date, &file.events[0].repeat), (&None, &None));
         assert_eq!(file.events[0].category.as_deref(), Some("travel"), "the rest is kept");
         assert!(EventsFile::upgrade(3, serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn a_two_digit_year_is_refused() {
+        let on = |date: &str| EventInput { date: date.into(), ..input("x", None) }.validated();
+        assert!(on("0026-12-14").is_err());
+        assert!(on("1926-12-14").is_ok());
     }
 
     #[test]
