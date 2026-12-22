@@ -266,10 +266,10 @@ When you see something like this at the end, it's done:
 
 ```
     Finished 1 bundle at:
-        C:\dev\deskpebble\src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe
+        C:\dev\deskpebble\src-tauri\target\release\bundle\nsis\DeskPebble_0.5.0_x64-setup.exe
 ```
 
-`DeskPebble_0.1.0_x64-setup.exe` is the DeskPebble installer.
+`DeskPebble_0.5.0_x64-setup.exe` is the DeskPebble installer.
 
 ---
 
@@ -281,7 +281,7 @@ When you see something like this at the end, it's done:
    start src-tauri\target\release\bundle\nsis
    ```
 
-2. A File Explorer window opens with **DeskPebble_0.1.0_x64-setup.exe** inside.
+2. A File Explorer window opens with **DeskPebble_0.5.0_x64-setup.exe** inside.
 3. Double-click it. Keep clicking **Next**, then **Install**, and finally **Finish**.
 4. Click "**Start**" in the bottom-left corner, find **DeskPebble** and click it to open it.
 
@@ -317,6 +317,7 @@ Next, read the [user guide](using.md) to learn how to use DeskPebble.
    ```
 
 3. Follow [step 10](#step-10-install-deskpebble) to install the new installer again. Your events and notes won't be lost, because they are kept somewhere else.
+4. If the installer says an older version is installed (for example, when going from 0.1.0 to 0.5.0), choose "**Do not uninstall**" and click **Next**. "Uninstall before installing" is chosen at first, but it would turn off "開機時啟動" (Start at login). If you do end up in the uninstaller, **don't check** the box about deleting the application data: your events and notes would be gone.
 
 ---
 

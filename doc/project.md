@@ -26,7 +26,7 @@ Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no sig
 - Success toast: after an event is added, changed or deleted, 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 with a check mark in a dark rounded box, in the middle of the window where it happened (the editor or the overview); about 1.2 s, then a 0.3 s fade; clicks go through it. It uses the hover popup's window.
 - Text not yet saved in the event editor: closing it, or going to another day or event, first asks in a bar at the bottom (save, discard, keep editing).
 - Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave, with a red line at the bottom while saving fails (over 100,000 characters, or the file cannot be written); asks before deleting.
-- Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login. No settings window.
+- Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login; "About" (DeskPebble's icon, name, version, build date; only in the tray icon's menu). No settings window.
 
 Not in v1: lunar calendar, public holidays, light/dark themes, sync, italics/underline/lists in notes.
 Candidates for v2: monthly and weekly recurring events, reminders, `.ics` import and export.
@@ -121,6 +121,8 @@ Targets on macOS, calendar + 5 notes, idle: memory ≤ 110 MB for all processes 
 **Flags:** `--quit` (quits the running copy, then exits; opens nothing when none runs).
 
 **Diagnostic flags:** `--data-dir=<folder>`, `--spike-debug` (overlay with frame and event stats), `--spike-normal-level` (normal window level), `--spike-ime-mouse` (mouse events through the input method again), `--spike-normal-memory` (Windows: no WebView2 low-memory mode), `--spike-no-desktop-owner` (Windows: fallback only).
+
+**Version:** 0.5.0. To change it: `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, both lock files, and the installer's file name in docs/windows-build.md and docs/guide/build-windows.md. The build date in "About" comes from `src-tauri/build.rs`.
 
 ## Commands
 

@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -8,7 +9,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::applog::log_error;
 use crate::state::AppState;
-use crate::{popups, window_manager};
+use crate::{desktop, model, popups, window_manager};
 
 /// Opacity steps offered in the menu, in percent.
 const OPACITY_STEPS: [u32; 6] = [100, 90, 80, 70, 60, 50];
@@ -58,7 +59,7 @@ fn opacity_menu(app: &AppHandle, which: Opacity, label: &str, current: f64) -> t
 /// Menu bar (macOS) / notification area (Windows) icon and menu.
 /// Menu clicks arrive in `on_menu_event`.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
-    let (menu, items) = build_menu(app)?;
+    let (menu, items) = build_menu(app, true)?;
     app.manage(items);
 
     let mut builder =
@@ -70,16 +71,17 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Right-clicking the calendar shows the same menu. It is built anew each
-/// time, so its check marks show the current state; its items have the
-/// tray's ids, so a click does exactly what the tray item does.
+/// Right-clicking the calendar shows the same menu, without "About". It is
+/// built anew each time, so its check marks show the current state; its
+/// items have the tray's ids, so a click does exactly what the tray item does.
 pub fn show_calendar_menu(app: &AppHandle, calendar: &WebviewWindow) -> tauri::Result<()> {
-    let (menu, _) = build_menu(app)?;
+    let (menu, _) = build_menu(app, false)?;
     calendar.popup_menu(&menu)
 }
 
-/// The tray menu, with its items set from the current state.
-fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu)> {
+/// The tray menu, with its items set from the current state. Only the tray
+/// icon's own menu has "About".
+fn build_menu(app: &AppHandle, with_about: bool) -> tauri::Result<(Menu<Wry>, TrayMenu)> {
     let (locked, calendar_opacity, note_opacity) = {
         let state = app.state::<AppState>();
         let settings = state.settings.lock().unwrap();
@@ -103,10 +105,15 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<Wry>, TrayMenu)> {
             &calendar_menu,
             &note_menu,
             &PredefinedMenuItem::separator(app)?,
-            &autostart,
-            &MenuItem::with_id(app, "tray:quit", "結束 DeskPebble", true, None::<&str>)?,
         ],
     )?;
+    if with_about {
+        menu.append(&MenuItem::with_id(app, "tray:about", "About", true, None::<&str>)?)?;
+    }
+    menu.append_items(&[
+        &autostart,
+        &MenuItem::with_id(app, "tray:quit", "結束 DeskPebble", true, None::<&str>)?,
+    ])?;
     Ok((menu, TrayMenu { lock, hidden, autostart, calendar_opacity: calendar_steps, note_opacity: note_steps }))
 }
 
@@ -169,6 +176,7 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
             window_manager::set_locked(app, !locked);
         }
         "tray:hidden" => window_manager::set_hidden(app, !window_manager::is_hidden()),
+        "tray:about" => show_about(app),
         "tray:autostart" => toggle_autostart(app),
         "tray:quit" => quit(app),
         other if other.starts_with("tray:") => {
@@ -194,6 +202,23 @@ pub fn show_hidden(app: &AppHandle, hidden: bool) {
     if let Some(menu) = app.try_state::<TrayMenu>() {
         let _ = menu.hidden.set_text(if hidden { "顯示全部" } else { "隱藏全部" });
     }
+}
+
+/// "About": the app's icon, name, version and build date, in a system dialog.
+/// While it is open, choosing "About" again does nothing.
+fn show_about(app: &AppHandle) {
+    static OPEN: AtomicBool = AtomicBool::new(false);
+    if OPEN.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let app = app.clone();
+    // Off the event loop: the dialog waits until it is closed.
+    std::thread::spawn(move || {
+        let info = app.package_info();
+        let message = format!("版本：{}\n編譯日期：{}", info.version, model::build_date());
+        desktop::show_info(&app, &info.name, &message);
+        OPEN.store(false, Ordering::Relaxed);
+    });
 }
 
 /// Start at login: a Launch Agent on macOS, the Run registry key on

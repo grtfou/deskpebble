@@ -313,6 +313,24 @@ pub fn now_compact() -> String {
     now_iso().replace(['-', ':'], "")
 }
 
+/// When this program was built, in seconds since 1970 (see build.rs).
+const BUILD_TIME: i64 = match i64::from_str_radix(env!("DESKPEBBLE_BUILD_TIME"), 10) {
+    Ok(secs) => secs,
+    Err(_) => panic!("DESKPEBBLE_BUILD_TIME is not a number"),
+};
+
+/// The day this program was built, in Taiwan time: `YYYY-MM-DD`.
+pub fn build_date() -> String {
+    taiwan_date(BUILD_TIME)
+}
+
+/// The date in Taiwan (UTC+8, no summer time) at a Unix time.
+fn taiwan_date(secs: i64) -> String {
+    let mut iso = iso_from_unix(secs + 8 * 3600);
+    iso.truncate("YYYY-MM-DD".len());
+    iso
+}
+
 fn iso_from_unix(secs: i64) -> String {
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Civil-from-days, Howard Hinnant's algorithm.
@@ -482,6 +500,15 @@ mod tests {
         assert_eq!(iso_from_unix(0), "1970-01-01T00:00:00Z");
         assert_eq!(iso_from_unix(951_782_400), "2000-02-29T00:00:00Z");
         assert_eq!(iso_from_unix(1_797_206_400), "2026-12-14T00:00:00Z");
+    }
+
+    #[test]
+    fn build_dates_are_in_taiwan_time() {
+        // 2026-12-14T16:00:00Z is midnight in Taiwan.
+        assert_eq!(taiwan_date(1_797_264_000 - 1), "2026-12-14");
+        assert_eq!(taiwan_date(1_797_264_000), "2026-12-15");
+        assert!(is_date(&build_date()));
+        assert!(build_date().as_str() >= "2026-12-22");
     }
 
     #[test]

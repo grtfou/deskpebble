@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented and confirmed on macOS (2026-12-21, appendix L); not tried on Windows yet. A fix for the hang after installing on Windows is written (2026-12-22, section 7), not tried on Windows yet. The full code review is in appendix I; beginner guides are in `docs/guide/`.
+> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented and confirmed on macOS (2026-12-21, appendix L); not tried on Windows yet. A fix for the hang after installing on Windows is written (2026-12-22, section 7), not tried on Windows yet. The fixes of the second full code review are confirmed on macOS (2026-12-22, appendix M); not tried on Windows yet. The full code review is in appendix I; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -60,7 +60,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Event categories | 11 fixed categories, in this order: 重要 (important), 假日 (holiday), 旅行 (travel), 遊玩 (fun), 派對 (party), 醫療 (medical), 商務 (business), 工作 (work), 待辦 (to do), 購物 (shopping), 個人 (personal). They can't be added, renamed or recolored in v1 | You chose the categories and "fixed"; the order is a default and can change |
 | Category icons | A round badge in the category's color with a white drawing; our own inline SVG, no image files | You confirmed |
 | Categories on the calendar | The day number stays. The badge of the day's first category (in the order above) sits in the cell's top-right corner, with "+" under it when the day has more categories. A day whose events have no category keeps the dot | You chose this (option B) |
-| Calendar right-click menu | The same menu as the tray icon's, with every item. It replaces the WebView's own menu; its "Reload" is not kept, since reloading the calendar page brings nothing new (the data is on the Rust side and the page redraws itself) | You chose this |
+| Calendar right-click menu | The same menu as the tray icon's, with every item except "About" (since 2026-12-22). It replaces the WebView's own menu; its "Reload" is not kept, since reloading the calendar page brings nothing new (the data is on the Rust side and the page redraws itself) | You chose this |
 | Where a new note appears | Beside the calendar, on the calendar's screen: right of it, else left, below, above. If a note is already there, the new one moves 30 px down and away from the calendar | You asked for this; the order and the 30 px step are defaults |
 | Calendar default size | 190 × 180, the size you use every day (was about 260 × 250; changed 2026-12-16) | You decided |
 | Multi-day events (連續事件) | A checkbox when adding an event: the clicked date is the start, and an end date is set. One record for the whole range, shown on every day of it | You asked for this (2026-12-20) |
@@ -74,6 +74,8 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Event editor with text not yet saved | Leaving it (closing, another date or event) first asks in a bar at the bottom: save, discard, or keep editing. Nothing changed: no question | You chose this (2026-12-22) |
 | A note that cannot be saved (over 100,000 characters, or the file cannot be written) | A red line at the bottom of the note, until it can be saved again | You chose this (2026-12-22) |
 | "移除連結" (Remove link) on a bare URL | It stays plain text for good. The note format gets one more escape for it, `https\://…` | You chose this (2026-12-22) |
+| "About" in the tray menu | Above "開機時啟動" (Start at login), only in the tray icon's menu, not in the calendar's right-click menu. Shows DeskPebble's own icon (not the system's exclamation mark), the app's name, the version and the day this version was last built | You asked for this (2026-12-22) |
+| Version number | 0.5.0 (was 0.1.0 until then) | You decided (2026-12-22) |
 | Lunar calendar / public holidays | Not done | You confirmed |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
@@ -348,7 +350,7 @@ Only these:
 - Default size 190 × 180 (until 2026-12-16 about 260 × 250). Resizable; the font size scales with the window width.
 - The Sunday column's text is reddish; today has a solid circle in the accent color.
 - Dates from the previous and next month are lighter; clicking them also edits that day's events.
-- **Right-click** (phase 6): the same menu as the tray icon's (5.5), instead of the WebView's own menu.
+- **Right-click** (phase 6): the same menu as the tray icon's (5.5), without "About", instead of the WebView's own menu.
 - **Event marks** (phase 6):
   - a day whose events have no category: a small yellow dot under the number (white on today);
   - a day with events of some category: the number stays, and the round badge of its first category (in the order of the decision log) sits in the cell's top-right corner, 0.8 of the font size, clear of the number's circle; "+" under the badge means the day has more categories. The dot is left out, since the badge already shows there are events.
@@ -416,11 +418,12 @@ Hide all / Show all
 Calendar background opacity  ▸ 100% (opaque) 90% 80% 70% 60% 50%
 Note background opacity      ▸ 100% (opaque) 90% 80% 70% 60% 50%
 ──────────
+About
 ✓ Start at login
 Quit DeskPebble
 ```
 
-Right-clicking the calendar shows this same menu (phase 6). It is built anew for each right-click, so its check marks show the current state, and its items have the tray items' ids, so a click does exactly the same thing.
+Right-clicking the calendar shows this same menu (phase 6), without "About". It is built anew for each right-click, so its check marks show the current state, and its items have the tray items' ids, so a click does exactly the same thing.
 
 On quit:
 1. all notes are told to save at once;
@@ -668,6 +671,37 @@ You chose the three behaviours on 2026-12-22 (decision log). Results are in appe
 - In the file: `https\://example.com`, a backslash before the colon. On screen: a `<span data-plain-url>` around it, which the automatic linking leaves alone. Setting a link on it (⌘K) makes it a link again.
 - Older files read as before: a backslash the user typed was always written as `\\`. An older DeskPebble shows the extra backslash, so `notes.json` stays at version 1.
 
+### "About" in the tray menu (2026-12-22)
+
+You approved this plan on 2026-12-22, with the version number changed to 0.5.0.
+
+**What you see**
+- The tray icon's menu gets "About", right above "開機時啟動" (Start at login). The calendar's right-click menu does not get it; its other items stay the same.
+- Choosing it opens a small system dialog with DeskPebble's own icon and one button, "確定" (OK):
+```
+DeskPebble
+版本：0.5.0              (Version)
+編譯日期：2026-12-22     (Build date)
+```
+- Choosing it again while the dialog is open does nothing.
+
+**How**
+- `tray.rs`: `build_menu` is told whether it builds the tray's menu or the calendar's, and adds `tray:about` only to the tray's. `show_about` opens the dialog on its own thread, one at a time: no new window, no new process.
+- The dialog (`desktop::show_info`): the dialog plugin, used at first, only has the system's icons, and showed an exclamation mark on macOS. So it is opened directly: `CFUserNotification` with the bundle's `icon.icns` on macOS (the same dialog the plugin opens), `MessageBoxIndirectW` with the program's own icon on Windows. `objc2-core-foundation`, which the plugin already brought in, is now named in `Cargo.toml` too.
+- Version: read from the app itself (`version` in `tauri.conf.json`), so the dialog never needs a change. A new version number goes into `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and both lock files.
+- Build date: `build.rs` stores the time of the build in the program; it shows as a date in Taiwan time (UTC+8), with the date code already in `model.rs`. `build.rs` also watches `dist/`, which every `npm run tauri build` writes anew, so every build gets its own date, also when no code changed.
+
+**Tests**
+- Rust: the date from a build time, also just before and after midnight in Taiwan.
+- A test build on macOS: the date in the program is the day of the build. The menus are yours to check, since AI tools cannot drive them: "About" is above "開機時啟動" in the tray menu, not in the calendar's; the dialog shows the right name, version and date.
+- Windows: the same checks on the Windows 10 PC.
+
+**Installing 0.5.0 over 0.1.0 on Windows**: the version is newer now, so the installer shows a page it did not show before, with "Uninstall before installing" already chosen. That way runs the uninstaller, which turns "開機時啟動" (Start at login) off and has a box for deleting the app's data. Choose "Do not uninstall" instead (from the installer template of Tauri CLI 2.13.1; not tried on Windows).
+
+**Checks (macOS, 2026-12-22)**: 59 Rust and 42 frontend tests pass. A test copy carries version 0.5.0, starts beside the installed DeskPebble and logs no errors. The stored build time stays when nothing changed, and is new after `dist/` is written again with the same code. You confirmed the menus, the version and the date in the test copy on 2026-12-22, and asked for DeskPebble's icon instead of the exclamation mark. You then confirmed the icon in a second test copy (AI tools are not allowed to see system dialogs). The Windows code, all of it, passes a type check done on the Mac (`cargo check`, no linking); it was not built or run on Windows.
+
+**Done when**: the tests pass and you confirm the menus and the dialog in the real app. (Done on macOS, 2026-12-22; Windows is open.)
+
 ### Later (v2 candidates)
 Monthly and weekly recurring events, reminders at a set time, .ics import and export.
 
@@ -751,6 +785,7 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 - [ ] Adding, changing and deleting events; the popup works
 - [ ] Multi-day and yearly events: the date fields and their picker, marks on every day; everything in the 320 × 660 editor is visible, or can be scrolled to on a low screen
 - [ ] "事件總覽…" (Event overview…) opens from both menus; changing and deleting from it; choosing it again brings the window to the front
+- [ ] "About" is above "開機時啟動" (Start at login) in the notification area icon's menu, not in the calendar's; the dialog shows DeskPebble's own icon, its name, the version and the day of the build
 - [ ] Adding, changing and deleting an event (in the editor and in the overview) shows 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 in the middle of that window, above it; gone after about 1.5 s; the editor keeps the keyboard; clicks go through it
 
 **All-day use and resources**
@@ -1121,5 +1156,7 @@ The design is in section 7. Also fixed: while unlocked, the "固定位置" (Lock
 - Reading the changes again before the commit found two more problems, both fixed: closing the editor, or clicking another date, while a save was still running was forgotten (now done once the save has finished); a link right after a plain URL, or right after another URL and a full stop, was not a link any more after a restart (now written as `[text](url)`). Checked in a test copy: "儲存" (Save) and at once "關閉" (Close) saves and closes; moving an event to another day and deleting one still work.
 - On macOS, in a test copy with its own data folder. Editor: with a title typed, another event in the list, the red close button and another date all showed the bar; Esc went back to the form; "儲存" (Save) saved and then showed the other date, and only then did the title change; a double click on "關閉" (Close) only opened the bar; "放棄" (Discard) closed without saving; with nothing changed, Esc closed at once. Notes: with writing blocked, the red line showed, and it went away with the next save; a URL whose link was removed (by emptying the link box) stayed plain after the note lost focus and after a restart, and was stored as `https\://…`; setting a link on it (⌘K) made it a link again.
 - Not seen on screen: the text of the line for over 100,000 characters (same line, other reason), and "移除連結" (Remove link) in the note's right-click menu (it runs the same code as the emptied link box).
+
+**Result (2026-12-22)**: you tried the macOS items of this appendix in the installed app and found no problems. The Windows items are still open.
 
 **For you to confirm**: right-click a bare URL in a note → "移除連結" (Remove link), click another window: it stays plain text. ⌘W in the editor with text typed: the bar shows.

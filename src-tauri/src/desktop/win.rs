@@ -16,19 +16,24 @@
 
 use std::sync::{LazyLock, Mutex};
 
-use tauri::WebviewWindow;
+use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
+use tauri::{AppHandle, WebviewWindow};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
 };
-use windows::core::{w, Interface, PCWSTR};
+use windows::core::{w, Interface, HSTRING, PCWSTR};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetClassNameW, GetWindowLongPtrW, IsIconic, IsWindow, IsWindowVisible, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, EVENT_SYSTEM_FOREGROUND, GWLP_HWNDPARENT, GWL_EXSTYLE, HWND_BOTTOM,
+    FindWindowW, GetClassNameW, GetWindowLongPtrW, IsIconic, IsWindow, IsWindowVisible, MessageBoxIndirectW,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, EVENT_SYSTEM_FOREGROUND, GWLP_HWNDPARENT, GWL_EXSTYLE,
+    HWND_BOTTOM, MB_OK, MB_SETFOREGROUND, MB_USERICON, MSGBOXPARAMSW,
     SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
     WINEVENT_OUTOFCONTEXT, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
+
+use crate::applog::log_error;
 
 /// The desk windows, as plain numbers (an HWND cannot cross threads).
 static DESK: Mutex<Vec<isize>> = Mutex::new(Vec::new());
@@ -187,4 +192,27 @@ pub fn set_low_memory(window: &WebviewWindow, low: bool) {
             let _ = core.SetMemoryUsageTargetLevel(level);
         }
     });
+}
+
+/// A system dialog with the app's own icon and one button; returns when it
+/// is closed, so never call it on the main thread. (The dialog plugin only
+/// has the system's icons.)
+pub fn show_info(_app: &AppHandle, title: &str, message: &str) {
+    let (title, message) = (HSTRING::from(title), HSTRING::from(message));
+    // SAFETY: the texts live until the dialog is closed; the icon is the
+    // one tauri-build puts into the program, named by its number.
+    let answer = unsafe {
+        MessageBoxIndirectW(&MSGBOXPARAMSW {
+            cbSize: size_of::<MSGBOXPARAMSW>() as u32,
+            hInstance: GetModuleHandleW(None).unwrap_or_default().into(),
+            lpszText: PCWSTR(message.as_ptr()),
+            lpszCaption: PCWSTR(title.as_ptr()),
+            dwStyle: MB_OK | MB_USERICON | MB_SETFOREGROUND,
+            lpszIcon: PCWSTR(WINDOWS_APP_ICON_RESOURCE_ID as usize as *const u16),
+            ..Default::default()
+        })
+    };
+    if answer.0 == 0 {
+        log_error!("cannot show a dialog: {}", std::io::Error::last_os_error());
+    }
 }
