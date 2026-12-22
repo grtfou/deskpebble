@@ -1,20 +1,23 @@
-import "../shared/errors";
+import { reportError } from "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { api } from "../shared/api";
 import { installFrame } from "../shared/frame";
-import { findBareUrls, linkFromInput, parse, renderInto, safeHref, toMarkdown } from "../shared/markdown";
+import { PLAIN_URL, findBareUrls, linkFromInput, parse, renderInto, safeHref, toMarkdown } from "../shared/markdown";
 
 const win = getCurrentWebviewWindow();
 const id = win.label.replace(/^note-/, "");
 const panel = document.getElementById("panel")!;
 const body = document.getElementById("body")!;
+const warning = document.getElementById("warning")!;
 const linkBox = document.getElementById("link-box") as HTMLFormElement;
 const linkUrl = document.getElementById("link-url") as HTMLInputElement;
 
 // ---- saving: 0.5 s after typing stops, on blur, before menus and on quit
 
-let saved = "";
+/** What the app has stored; null after a failed save, so the next one tries
+ *  again even if the note is empty by then. */
+let saved: string | null = "";
 let timer: number | undefined;
 
 function save(): Promise<void> {
@@ -23,9 +26,13 @@ function save(): Promise<void> {
   const md = toMarkdown(body);
   if (md === saved) return Promise.resolve();
   saved = md;
-  return api.saveNoteContent(id, md).catch((err) => {
-    saved = ""; // try again next time
-    console.error("DeskPebble: save failed", err);
+  return api.saveNoteContent(id, md).then(() => {
+    warning.hidden = true;
+  }).catch((err) => {
+    saved = null;
+    warning.textContent = String(err);
+    warning.hidden = false;
+    reportError(`cannot save the note: ${err}`);
   });
 }
 
@@ -34,11 +41,18 @@ function scheduleSave(): void {
   timer = window.setTimeout(() => void save(), 500);
 }
 
+// Notes have bold and links only: no italics or underline from the WebView's
+// own shortcuts (Ctrl+I, Ctrl+U), which would be gone after a restart.
+body.addEventListener("beforeinput", (e) => {
+  if (e.inputType === "formatItalic" || e.inputType === "formatUnderline") e.preventDefault();
+});
+
 /** Set while a paste is being inserted: URLs inside it become links. */
 let pasting = false;
 
 body.addEventListener("input", (e) => {
   const ie = e as InputEvent;
+  dropEmptyPlainMarks();
   // A typed URL becomes a link once something follows it (a space, a new
   // line), or when the note loses focus. A pasted one becomes a link at
   // once, even when it ends right at the caret.
@@ -68,6 +82,19 @@ function selectedLink(): HTMLAnchorElement | null {
   return linkOf(sel.anchorNode) ?? linkOf(sel.focusNode);
 }
 
+/** The element that keeps the URL around `node` from becoming a link. */
+function plainMarkOf(node: Node): Element | null {
+  return node.parentElement?.closest(`[${PLAIN_URL}]`) ?? null;
+}
+
+/** A new line started at the end of a plain URL may copy the mark; without a
+ *  URL in it, it must not apply to what is typed there next. */
+function dropEmptyPlainMarks(): void {
+  for (const mark of body.querySelectorAll(`[${PLAIN_URL}]`)) {
+    if (findBareUrls(mark.textContent ?? "").length === 0) mark.removeAttribute(PLAIN_URL);
+  }
+}
+
 /** Turns bare URLs in the text into links. `spareCaret`: leave alone a URL
  *  that ends at the caret, since it may still be being typed. */
 function linkify(spareCaret: boolean): void {
@@ -78,9 +105,17 @@ function linkify(spareCaret: boolean): void {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (!linkOf(n)) texts.push(n as Text);
   }
+  /** Marks whose own URL (their first) has been passed. */
+  const passed = new Set<Element>();
   for (const text of texts) {
     const hasCaret = caret?.node === text;
-    const urls = findBareUrls(text.data).filter((u) => !(spareCaret && hasCaret && caret!.offset === u.end));
+    let found = findBareUrls(text.data);
+    const mark = plainMarkOf(text);
+    if (mark && found.length > 0 && !passed.has(mark)) {
+      passed.add(mark);
+      found = found.slice(1);
+    }
+    const urls = found.filter((u) => !(spareCaret && hasCaret && caret!.offset === u.end));
     if (urls.length === 0) continue;
     // WebKit does not move the caret along when a text node is split, so
     // it is put back by hand: `at` is its offset in the original text.
@@ -197,17 +232,43 @@ linkBox.addEventListener("focusout", (e) => {
   if (!linkBox.contains(e.relatedTarget as Node | null)) closeLinkBox(false);
 });
 
+/** Removes the link the caret is in, or every link in the selection. */
 function unlink(): void {
   const sel = getSelection();
-  const a = selectedLink();
-  if (sel && a && sel.isCollapsed) {
+  if (!sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  const here = selectedLink();
+  const links = [...body.querySelectorAll("a")].filter((a) => a === here || (!sel.isCollapsed && range.intersectsNode(a)));
+  let last: Node | null = null;
+  for (const a of links) {
+    const texts: Text[] = [];
+    const walker = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n as Text);
+    for (const text of texts) if (!plainMarkOf(text)) markPlainUrls(text);
+    last = a.lastChild ?? last;
+    a.replaceWith(...a.childNodes);
+  }
+  if (last) {
     const r = document.createRange();
-    r.selectNodeContents(a);
+    r.selectNodeContents(last);
+    r.collapse(false);
     sel.removeAllRanges();
     sel.addRange(r);
   }
-  document.execCommand("unlink");
   scheduleSave();
+}
+
+/** Keeps the URLs in `text` from becoming links again by themselves. */
+function markPlainUrls(text: Text): void {
+  // Last match first: splitting keeps the earlier offsets valid.
+  for (const { start, end } of findBareUrls(text.data).reverse()) {
+    text.splitText(end);
+    const url = text.splitText(start);
+    const mark = document.createElement("span");
+    mark.setAttribute(PLAIN_URL, "");
+    url.replaceWith(mark);
+    mark.append(url);
+  }
 }
 
 function escapeHtml(s: string): string {

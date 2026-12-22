@@ -5,13 +5,6 @@ import { api, type EditorTarget, type Occurrence } from "../shared/api";
 import { CATEGORIES, badge, findCategory } from "../shared/categories";
 import { addDays, dayHeading, fromIso, isoDate, shortRange, spanText } from "../shared/dates";
 
-declare global {
-  interface Window {
-    /** Set by the app when it opens this window (`popups::open_editor`). */
-    __EDITOR_OPEN__?: EditorTarget;
-  }
-}
-
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const heading = $("heading");
 const list = $<HTMLUListElement>("list");
@@ -29,10 +22,11 @@ const categoryBox = $("categories");
 const wholeHint = $("whole");
 const errorBox = $("error");
 const deleteButton = $<HTMLButtonElement>("delete");
+const buttons = $("buttons");
+const unsavedBar = $("unsaved");
 
-const opened = window.__EDITOR_OPEN__ ?? { date: isoDate(new Date()), id: null };
 /** The day whose events are listed. */
-let date = opened.date;
+let date = isoDate(new Date());
 let events: Occurrence[] = [];
 /** Id of the event in the form, or null for a new one. */
 let editing: string | null = null;
@@ -102,6 +96,81 @@ multiBox.addEventListener("change", () => {
 });
 startInput.addEventListener("change", showEnd);
 
+// ---- text not yet saved: leaving the form asks first
+
+/** The form as it was filled; it has changed when it looks different. */
+let filled = formState();
+/** What waits for the answer: closing, another day or another event. */
+let waiting: (() => void) | null = null;
+
+function formState(): string {
+  const end = multiBox.checked ? endInput.value : null;
+  return JSON.stringify([
+    titleInput.value,
+    startInput.value,
+    end,
+    yearlyBox.checked,
+    timeInput.value,
+    noteInput.value,
+    chosenCategory(),
+  ]);
+}
+
+/** Set while a save or delete runs: a double click or a held Enter must not
+ *  add the same event twice. */
+let busy = false;
+/** Asked for meanwhile, such as closing: done once that has finished. */
+let next: (() => void) | null = null;
+
+function notBusy(): void {
+  busy = false;
+  const go = next;
+  next = null;
+  if (go) leaveForm(go);
+}
+
+/** Does `go`, which drops the form; asks first when it has changed. */
+function leaveForm(go: () => void): void {
+  if (busy) {
+    next = go;
+    return;
+  }
+  if (formState() === filled) {
+    go();
+    return;
+  }
+  waiting = go;
+  buttons.hidden = true;
+  unsavedBar.hidden = false;
+  $("unsaved-save").focus();
+}
+
+function hideUnsaved(): void {
+  waiting = null;
+  unsavedBar.hidden = true;
+  buttons.hidden = false;
+}
+
+function keepEditing(): void {
+  hideUnsaved();
+  titleInput.focus();
+}
+
+// A double click on "關閉" (Close) must not answer the question as well: its
+// second click lands on this bar.
+unsavedBar.addEventListener("click", (e) => e.detail > 1 && e.stopPropagation(), true);
+$("unsaved-stay").addEventListener("click", keepEditing);
+$("unsaved-discard").addEventListener("click", () => {
+  const go = waiting;
+  hideUnsaved();
+  go?.();
+});
+$("unsaved-save").addEventListener("click", () => {
+  const go = waiting;
+  hideUnsaved();
+  if (go) void save(go);
+});
+
 /** Counts the loads: an answer that comes after a newer load is dropped. */
 let loading = 0;
 
@@ -110,6 +179,7 @@ async function load(day: string, id: string | null = null): Promise<void> {
   const ticket = ++loading;
   date = day;
   heading.textContent = dayHeading(fromIso(day));
+  void api.editorShows(day);
   const found = await api.listEvents(day, day);
   if (ticket !== loading) return;
   events = found;
@@ -152,7 +222,9 @@ function renderList(): void {
         span.textContent = spanLabel;
         li.append(span);
       }
-      li.addEventListener("click", () => edit(e));
+      li.addEventListener("click", () => {
+        if (e.id !== editing) leaveForm(() => edit(e));
+      });
       return li;
     }),
   );
@@ -175,7 +247,14 @@ function edit(e: Occurrence): void {
   formTitle.textContent = "修改事件";
   deleteButton.hidden = false;
   disarmDelete();
+  formFilled();
+}
+
+/** The form holds an event as stored, or nothing: nothing to save yet. */
+function formFilled(): void {
   errorBox.textContent = "";
+  filled = formState();
+  hideUnsaved();
   renderList();
   titleInput.focus();
 }
@@ -200,12 +279,12 @@ function startNew(): void {
   formTitle.textContent = "新增事件";
   deleteButton.hidden = true;
   disarmDelete();
-  errorBox.textContent = "";
-  renderList();
-  titleInput.focus();
+  formFilled();
 }
 
-async function save(): Promise<void> {
+/** Saves the form, then does `go`; without it, lists the day again. */
+async function save(go?: () => void): Promise<void> {
+  if (busy) return;
   errorBox.textContent = "";
   // An incomplete date has no value.
   if (!startInput.value) {
@@ -216,7 +295,7 @@ async function save(): Promise<void> {
     errorBox.textContent = "請選擇結束日";
     return;
   }
-  const day = date;
+  busy = true;
   try {
     const saved = await api.saveEvent({
       id: editing,
@@ -228,12 +307,19 @@ async function save(): Promise<void> {
       note: noteInput.value || null,
       category: chosenCategory(),
     });
-    if (date !== day) return; // another day was opened meanwhile
-    await load(day);
+    const leave = next ?? go;
+    next = null;
+    if (leave) {
+      leave();
+      return;
+    }
+    await load(date);
     // Moved to other days: show it there (this also renames the window).
-    if (date === day && !events.some((e) => e.id === saved.id)) await api.openEditor(saved.date);
+    if (!next && !events.some((e) => e.id === saved.id)) await api.openEditor(saved.date);
   } catch (err) {
     errorBox.textContent = String(err);
+  } finally {
+    notBusy();
   }
 }
 
@@ -245,21 +331,41 @@ function disarmDelete(): void {
   deleteButton.textContent = "刪除";
 }
 deleteButton.addEventListener("click", async () => {
-  if (!editing) return;
+  if (!editing || busy) return;
   if (deleteArmed === undefined) {
     deleteButton.textContent = "確定刪除？";
     deleteArmed = window.setTimeout(disarmDelete, 3000);
     return;
   }
   disarmDelete();
-  await api.deleteEvent(editing);
-  await load(date);
+  busy = true;
+  try {
+    await api.deleteEvent(editing);
+    await load(date);
+  } catch (err) {
+    errorBox.textContent = String(err);
+  } finally {
+    notBusy();
+  }
 });
 
-const close = () => void getCurrentWindow().close();
+const editorWindow = getCurrentWindow();
+/** Closes without asking again. */
+const closeNow = () => void editorWindow.destroy();
+const close = () => leaveForm(closeNow);
 
-$("new").addEventListener("click", startNew);
-$("save").addEventListener("click", () => void save());
+// The window's own close button, and Cmd+W on macOS.
+void editorWindow.onCloseRequested((e) => {
+  e.preventDefault();
+  close();
+});
+
+$("new").addEventListener("click", () => leaveForm(startNew));
+// The second click of a double click would only complain about the form the
+// first one has just emptied.
+$("save").addEventListener("click", (e) => {
+  if (e.detail < 2) void save();
+});
 $("close").addEventListener("click", close);
 
 /** Enter that only confirms input-method text (Safari sends keyCode 229). */
@@ -270,19 +376,33 @@ for (const input of [titleInput, startInput, endInput, timeInput]) {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !composing(e)) {
       e.preventDefault();
-      void save();
+      if (!e.repeat) void save();
     }
   });
 }
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || composing(e)) return;
+  if (waiting) {
+    keepEditing();
+    return;
+  }
   // In a date field, Esc only leaves the field (and its picker).
   const field = [startInput, endInput].find((input) => input === document.activeElement);
   if (field) field.blur();
   else close();
 });
 
-void listen<EditorTarget>("editor-open", (e) => void load(e.payload.date, e.payload.id));
 void listen("events-changed", () => void refresh());
 
-void load(date, opened.id);
+// Asks what to show only once it can hear about a newer choice, so a date
+// clicked while this page was loading is not missed.
+void listen<EditorTarget>("editor-open", ({ payload: { date: day, id } }) => {
+  // Already in the form: only brought forward, with what was typed.
+  const same = day === date && (id === null || id === editing);
+  if (same && formState() !== filled) return;
+  leaveForm(() => void load(day, id));
+})
+  .then(() => api.editorTarget())
+  .then((target) => {
+    if (loading === 0) void load(target?.date ?? date, target?.id);
+  });

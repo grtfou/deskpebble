@@ -61,7 +61,7 @@ pub async fn save_event(
     let input = event.validated()?;
     let toast = if input.id.is_some() { "已儲存變更" } else { "已新增事件" };
     let now = model::now_iso();
-    let saved = state.update(&state.events, |file| {
+    let saved = state.try_update(&state.events, |file| {
         if let Some(id) = &input.id {
             let existing = file.events.iter_mut().find(|e| &e.id == id).ok_or("找不到這個事件")?;
             existing.date = input.date;
@@ -98,11 +98,13 @@ pub async fn save_event(
 /// After deleting, a toast in the middle of the calling window.
 #[tauri::command]
 pub async fn delete_event(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>, id: String) -> Result<()> {
-    let deleted = state.update(&state.events, |file| {
-        let before = file.events.len();
-        file.events.retain(|e| e.id != id);
-        file.events.len() < before
-    });
+    let deleted = state.events.lock().unwrap().events.iter().any(|e| e.id == id);
+    if deleted {
+        state.try_update(&state.events, |file| {
+            file.events.retain(|e| e.id != id);
+            Ok(())
+        })?;
+    }
     let _ = app.emit("events-changed", ());
     if deleted {
         show_toast(&app, &window, "已刪除事件");
@@ -126,6 +128,18 @@ pub async fn open_editor(app: AppHandle, date: String, id: Option<String>) -> Re
         return Err(format!("日期格式不正確：{date}"));
     }
     popups::open_editor(&app, date, id).map_err(|e| e.to_string())
+}
+
+/// What the editor should show, for its page once it has loaded.
+#[tauri::command]
+pub fn editor_target(app: AppHandle) -> Option<popups::EditorTarget> {
+    popups::editor_target(&app)
+}
+
+/// The editor's page now shows `date`: it goes in the window's title.
+#[tauri::command]
+pub fn editor_shows(app: AppHandle, date: String) -> Result<()> {
+    popups::editor_shows(&app, &date).map_err(|e| e.to_string())
 }
 
 /// `async`: the first call builds the popup window.
@@ -173,9 +187,9 @@ pub fn get_note(state: State<AppState>, id: String) -> Result<NoteView> {
 #[tauri::command]
 pub fn save_note_content(state: State<AppState>, id: String, content: String) -> Result<()> {
     if content.chars().count() > model::MAX_NOTE_CHARS {
-        return Err(format!("便條最多 {} 個字", model::MAX_NOTE_CHARS));
+        return Err("超過 100,000 字，新的內容沒有儲存".into());
     }
-    state.update(&state.notes, |file| {
+    state.try_update(&state.notes, |file| {
         let note = file.notes.iter_mut().find(|n| n.id == id).ok_or("找不到這張便條")?;
         if note.content != content {
             note.content = content;

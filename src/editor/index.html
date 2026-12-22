@@ -29,7 +29,14 @@
       <label class="note">備註<textarea id="note" rows="4" maxlength="2000"></textarea></label>
       <p id="whole" class="hint" hidden></p>
       <p id="error" class="error" role="alert"></p>
-      <div class="buttons">
+      <div id="unsaved" class="buttons" hidden>
+        <span role="alert">還沒儲存</span>
+        <span class="spacer"></span>
+        <button type="button" id="unsaved-save" class="primary">儲存</button>
+        <button type="button" id="unsaved-discard" class="danger">放棄</button>
+        <button type="button" id="unsaved-stay">繼續編輯</button>
+      </div>
+      <div id="buttons" class="buttons">
         <button type="button" id="delete" class="danger" hidden>刪除</button>
         <span class="spacer"></span>
         <button type="button" id="close">關閉</button>

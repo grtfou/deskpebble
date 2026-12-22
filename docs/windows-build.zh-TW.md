@@ -49,6 +49,7 @@ npm run tauri build -- --bundles nsis
 
 - 第一次編譯會花幾分鐘。
 - 安裝檔：`src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe`。
+- 可以在 DeskPebble 執行中直接安裝：安裝程式會先結束它。只有執行中的是 2026-12-22 以前的版本時，請自己先從選單選「結束 DeskPebble」，否則新版第一次點日期時可能會卡住。
 - 不想安裝的話，也可以直接執行 `src-tauri\target\release\deskpebble.exe`。
 
 ## 4. 測試

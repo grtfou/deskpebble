@@ -4,29 +4,39 @@ English | [繁體中文](handoff.zh-TW.md)
 
 The current state of work, for the next agent. How to read and update it is in CLAUDE.md. Keep it short and current: replace "Done this round" each time, and delete what no longer matters.
 
-**Last updated:** 2026-12-21 (UTC+8)
+**Last updated:** 2026-12-22 13:18 (UTC+8)
 
 ## Status
 
 - Phases 0–6 of docs/implementation-plan.md are implemented and on GitHub (`main`). Phase 6: new notes beside the calendar, event categories, the calendar's right-click menu (details in plan appendix J).
 - Phase 7 (multi-day events, yearly events, event overview; approved by the user on 2026-12-20) is written and was checked by the AI in a test copy of the app (plan appendix K). Merged into `main` on 2026-12-20 (https://github.com/grtfou/deskpebble/pull/4). The user tried it on macOS and found no problems. **Not tried on Windows yet.**
-- Tests pass on macOS (2026-12-21): 53 Rust (`cargo test`), 37 frontend (`npm test`).
-- Phase 8 (success toast) is written and checked by the AI in a test copy (plan appendix L); in a pull request, waiting for the user's check.
+- Tests pass on macOS (2026-12-22): 58 Rust (`cargo test`), 42 frontend (`npm test`).
+- The fix for the Windows hang after installing (`--quit`, `windows/hooks.nsh`, `stall.rs`; plan section 7) is committed on `fix/windows-install-hang` (c06bcb9), in a pull request to `main`, not merged. **Not built or tried on Windows.**
+- Phase 8 (success toast) is merged into `main` on 2026-12-21 (https://github.com/grtfou/deskpebble/pull/5). The user tried it in the test copy on macOS and found no problems. **Not tried on Windows yet.**
 - macOS: everything confirmed by the user in the real app, and the 24-hour runs pass (plan appendix G).
 - Windows 10 (phase 5): the user built `main` with no code changes and found everything in plan appendix B working; memory measured with `measure-mem.ps1` is below 250 MB (2026-12-18, plan appendix H). **v1 is done.**
-- The phase 7 build is installed in `/Applications/DeskPebble.app` and running since 2026-12-20 17:21; the old copy is in the Trash. Calendar + 1 note after the start: 50.6 MB, 5 processes. Real data: the calendar at 190 × 180, one note; `events.json` is now version 3.
+- The phase 8 build (`main` at 8b85963) is installed in `/Applications/DeskPebble.app` and running since 2026-12-21 11:12; the phase 7 copy is in the Trash. Calendar + 1 note after the start: 51.9 MB, 5 processes, CPU about 0.05%. Real data: the calendar at 190 × 180, one note; `events.json` is version 3.
 
 ## Done this round
 
-Phase 8: success toast (approved by the user on 2026-12-21; plan "Phase 8", results in plan appendix L). At the user's request the toast is in the middle of the editor or overview window, not of the screen. Reviewed (one fix: the fallback timer now counts from when the toast shows), committed on `feature/success-toast`, pull request opened.
-- `src-tauri/src/popups.rs`: the popup state holds a hover popup or a toast (`PopupContent`, one row of show numbers); `show_toast` centers it on the calling window (the editor or the overview; changed from the screen's middle at the user's request); `toast_done` hides it after the page's fade, with a fallback 3 s after it shows; `hide_hover` (calendar, editor) leaves a toast alone, `hide_popup` ("Hide all") hides both.
-- `src-tauri/src/commands.rs`: `save_event` and `delete_event` are `async` and show 「已新增事件」 / 「已儲存變更」 / 「已刪除事件」 after saving; new `toast_done`. `main.rs`, `window_manager.rs`: wiring.
-- `src/tooltip/` (toast box, SVG check mark, 1.5 s CSS fade; page event `popup-show`), `src/shared/api.ts`.
-- Documents: plan (phase 8, appendix B item, appendix L), project.md, user guide.
+Second full code review, asked for by the user, then the three behaviours the user chose (plan section 7 and appendix M: problems, design, checks). On the branch `fix/second-review`, which starts from `fix/windows-install-hang` and so includes it; in its own pull request to `main`. Not in `/Applications`.
+- `tray.rs` (`app_menu`), `main.rs`: our own macOS app menu, so ⌘Q saves the notes first and ⌘H does nothing; `RunEvent::Reopen` shows hidden windows.
+- `window_manager.rs`: desk windows cannot be maximized; `building()` lets one window be built at a time; a minimized window's place is not saved.
+- `popups.rs`, `src/editor/main.ts`: the editor's page asks for its day (`editor_target`); one save or delete at a time.
+- `state.rs` (`try_update`), `commands.rs`: a change that cannot be written is undone and reported. `store.rs`: reading is tried again; a file that could not be kept is not overwritten at startup.
+- `desktop/win.rs`: `on_foreground` releases its lock before it changes windows. **Not compiled.**
+- `model.rs` (years below 1000 refused), `src/note/main.ts`, `src/shared/markdown.ts` (URLs ending in ")"), `src/tooltip/`.
+
+- The user's choices: `src/editor/` asks in a bar before unsaved text is dropped (`leaveForm`; while a save runs, it waits in `next`), and its page sets the window's title (`editor_shows` in `popups.rs`); `src/note/` shows a red line while saving fails; "移除連結" (Remove link) on a bare URL lasts, stored as `https\://…` (`markdown.ts`, `plain`). The link box no longer sits under the lock button.
 
 ## Blockers / known issues
 
-- **Windows: hang on the first launch after installing (reported 2026-12-21, cause not found).** Every time a new build is installed, the first launch hangs as soon as a date is clicked (the editor never opens; the taskbar shows DeskPebble "沒有回應" (Not responding)); after quitting and starting again, everything works. Not a synchronous-command deadlock: `open_editor` is already `async`. Leads: the editor is the first WebView2 window built after startup; the old copy is killed by the installer, so its WebView2 processes (same data folder) may still be shutting down when the new copy starts; our desk windows are owned by Explorer's desktop window, which ties our input queue to Explorer's; `set_focus` on Windows calls `SetForegroundWindow` (with a simulated Alt key). The user started that copy with the installer's last-page box "執行 DeskPebble" (Run DeskPebble); not known yet whether a copy started by hand also hangs. What Tauri's NSIS installer does (read 2026-12-21 in `installer.nsi`, `includes/process.nsh` and nsis-tauri-utils `nsis-process/src/lib.rs`): before installing it closes the running copy with the Restart Manager (`RmShutdown` with `RmForceShutdown`), so the old copy is force-killed, not quit; the last-page box calls `RunAsUser`, which, from a non-elevated installer, is a plain `ShellExecuteW` from the (32-bit) installer process, with no waiting. No code changed yet; the plan waits for the user's two tests (see Next Steps).
+- **Windows: hang on the first launch after installing (reported 2026-12-21; exact mechanism not known; a fix is written, not tried on Windows).** Installing a new build over a running copy and starting it with the installer's last-page box "執行 DeskPebble" (Run DeskPebble): the first click on a date hangs the app; after a restart all is well.
+  - The user's tests (reported 2026-12-22), neither hangs: (A) quit from the tray menu first, then install and start with the box; (B) install over the running copy, box unticked, wait a minute, start from the Start menu. So the installer's launch alone is not the cause (A), nor is the way the old copy ends alone (B); it seems to take both the old copy being closed by the installer and an early start. B changed two things (wait and launch method), so which one matters is open. Unproven best guess: WebView2 processes left over from the old copy, in the same data folder.
+  - How the installer closes the old copy (Tauri CLI 2.13.1 `process.nsh`, tao 0.38.0 `event_loop.rs`): Restart Manager → `WM_ENDSESSION` → tao calls `std::process::exit(0)` at once. Our `quit` (`tray.rs`) does not run, so notes are not asked to save the last half second of typing either.
+  - `open_editor` is already `async`, so it is not the synchronous-command deadlock.
+- The review found two ways windows could be built or changed in the middle of each other on Windows (`building()`, `on_foreground`). Both are fixed; whether either has to do with the hang above is not known.
+- Not checked in the real app: `RunEvent::Reopen`, the wrapping of long URLs in the hover popup, ⌘W and the editing keys, and "移除連結" (Remove link) from the right-click menu (see plan appendix M, "For you to confirm").
 - Once `events.json` is version 3 (after the first event change in a phase 7 build), an older build refuses it (keeps it as `.broken-<time>` and uses the `.bak`), so don't go back to an older build with real data.
 - A second copy of DeskPebble exits at once while another runs (single-instance plugin), so the user must quit `/Applications/DeskPebble.app` before starting a test build.
 - AI tools cannot drive native menus in the background; such checks are the user's. With the user's OK for full-screen control, the calendar's right-click menu can be checked in a test copy started with `--spike-normal-level` (on the desktop layer, a click counts as Finder's). A test copy with its own identifier runs beside the user's DeskPebble: `tauri build --bundles app --config '{"identifier":"com.deskpebble.phase7test","productName":"DeskPebbleTest"}'`, started with `--data-dir=<folder>`.
@@ -34,9 +44,9 @@ Phase 8: success toast (approved by the user on 2026-12-21; plan "Phase 8", resu
 
 ## Next Steps
 
-1. **Phase 8: the user checks the toast.** On branch `feature/success-toast`, in a pull request to `main` (not merged). The user checks in the real app what the AI could not (plan appendix L, "For you to confirm"): the look, deleting from the overview, hovering during a toast; then on Windows (appendix B). Fixes to the look go in `src/tooltip/tooltip.css`; the place in `centered` in `src-tauri/src/popups.rs`. Merge once the user is happy.
-2. **Windows hang after installing (see known issues).** The user runs two tests on Windows: (A) quit DeskPebble from the tray menu first, then install with the last-page box ticked; (B) install with the box unticked, wait a minute, start it from the Start menu. A hangs, B fine → the installer's launch; A fine → the force-kill (WebView2 data folder or leftover WebView2 processes). Also the tail of `deskpebble.log`. Then, with the user's OK, add timed step logs around window creation in `src-tauri/src/popups.rs` (`open_editor`) for a Windows build.
-3. **Phase 7 on Windows.** The user pulls `main` and builds it on the Windows 10 PC (docs/windows-build.md), then checks the calendar part of plan appendix B; layout problems of the date fields would be in `src/editor/editor.css`.
+1. **Try the fix for the Windows hang.** The user builds it on Windows (branch `fix/second-review`, which has both fixes, or `main` once merged), quits the old copy from the menu, installs; then installs over the running new copy three times, with the last-page box ticked, clicking a date each time. If the installer does not build, open `src-tauri/windows/hooks.nsh`; if it still hangs, look for "not done after 5 s" in `deskpebble.log` and open `src-tauri/src/popups.rs` at that step.
+2. **Merge and install.** The user merges the two pull requests (either order) and decides on installing the new build in `/Applications`, then goes through "For you to confirm" in plan appendix M; a problem in the unsaved-text bar would be in `src/editor/main.ts`, with plain URLs in `src/note/main.ts`.
+3. **Phases 7 and 8 on Windows.** The user pulls `main` and builds it on the Windows 10 PC (docs/windows-build.md), then checks the calendar part of plan appendix B, the toast included; layout problems of the date fields would be in `src/editor/editor.css`, of the toast in `src/tooltip/tooltip.css`.
 4. **Next feature.** The user picks it (v2 candidates: monthly and weekly recurring events, reminders, `.ics` import/export); discuss and write the plan in docs/implementation-plan.md before any code.
 
 ## Environment notes (the developer's Intel Mac)

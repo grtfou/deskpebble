@@ -9,6 +9,8 @@
   background: rgba(var(--paper), var(--bg-alpha));
   color: var(--ink);
   padding: 16px 12px 12px;
+  display: flex;
+  flex-direction: column;
 }
 
 .note[data-color="green"] {
@@ -49,7 +51,8 @@ body.unlocked .note.panel[data-color="charcoal"] {
 }
 
 .note-body {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   outline: none;
   font-size: 14px;
@@ -71,6 +74,27 @@ body.unlocked .note.panel[data-color="charcoal"] {
   pointer-events: none;
 }
 
+/* Why the last save failed; gone once one works. */
+.note-warning {
+  flex: none;
+  margin: 6px 0 0;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #c0392b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.note-warning[hidden] {
+  display: none;
+}
+
+/* Clear of the lock button. */
+body.unlocked .note-warning {
+  margin-bottom: 18px;
+}
+
 /* The link box (Cmd/Ctrl+K): a bar along the bottom of the note. */
 .link-box {
   position: absolute;
@@ -88,6 +112,11 @@ body.unlocked .note.panel[data-color="charcoal"] {
 
 .link-box[hidden] {
   display: none;
+}
+
+/* Clear of the lock button. */
+body.unlocked .link-box {
+  bottom: 28px;
 }
 
 .link-box input {

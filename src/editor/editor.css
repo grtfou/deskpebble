@@ -221,6 +221,11 @@ p.hint {
   flex: 1;
 }
 
+/* Takes the place of the other buttons, to ask before dropping text. */
+#unsaved {
+  align-items: center;
+}
+
 /* Category: small choices in two rows of six. */
 fieldset.category {
   border: none;

@@ -33,6 +33,24 @@ impl AppState {
         }
         result
     }
+
+    /// Like `update`, for what the user typed: if `change` or writing the
+    /// file fails, the data stays as it was and the page gets the error.
+    pub fn try_update<T: Document + Clone, R>(
+        &self,
+        data: &Mutex<T>,
+        change: impl FnOnce(&mut T) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut guard = data.lock().unwrap();
+        let mut next = guard.clone();
+        let result = change(&mut next)?;
+        self.store.save(&next).map_err(|err| {
+            log_error!("cannot save {}: {err}", T::FILE);
+            format!("無法存檔，請再試一次（{err}）")
+        })?;
+        *guard = next;
+        Ok(result)
+    }
 }
 
 fn load_logged<T: Document>(store: &Store) -> T {
@@ -51,4 +69,41 @@ fn load_logged<T: Document>(store: &Store) -> T {
         ),
     }
     doc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_that_cannot_be_written_is_undone() {
+        let dir = std::env::temp_dir().join(format!("deskpebble-state-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let state = AppState::load(&dir).unwrap();
+        let set = |opacity: f64| {
+            state.try_update(&state.settings, |s| {
+                s.note_opacity = opacity;
+                Ok(())
+            })
+        };
+        set(0.9).unwrap();
+
+        // Something in the way of the temporary file.
+        let blocker = dir.join("settings.json.tmp");
+        std::fs::create_dir(&blocker).unwrap();
+        assert!(set(0.5).is_err());
+        assert_eq!(state.settings.lock().unwrap().note_opacity, 0.9);
+
+        std::fs::remove_dir(&blocker).unwrap();
+        set(0.6).unwrap();
+        assert_eq!(AppState::load(&dir).unwrap().settings.lock().unwrap().note_opacity, 0.6);
+
+        // Refused by the change itself: nothing changes either.
+        let refused: Result<(), String> = state.try_update(&state.settings, |s| {
+            s.locked = true;
+            Err("no".into())
+        });
+        assert!(refused.is_err() && !state.settings.lock().unwrap().locked);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

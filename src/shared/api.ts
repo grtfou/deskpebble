@@ -88,6 +88,10 @@ export const api = {
   saveEvent: (event: EventInput) => invoke<EventItem>("save_event", { event }),
   deleteEvent: (id: string) => invoke<void>("delete_event", { id }),
   openEditor: (date: string, id: string | null = null) => invoke<void>("open_editor", { date, id }),
+  /** What the editor should show, for a page that just loaded. */
+  editorTarget: () => invoke<EditorTarget | null>("editor_target"),
+  /** The editor now shows this day: it goes in the window's title. */
+  editorShows: (date: string) => invoke<void>("editor_shows", { date }),
   showTooltip: (date: string, cell: CellRect) => invoke<void>("show_tooltip", { date, cell }),
   hideTooltip: () => invoke<void>("hide_tooltip"),
   tooltipReady: () => invoke<PopupContent | null>("tooltip_ready"),
