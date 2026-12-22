@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::occurrences::{self, Occurrence};
+use crate::stall::StallWatch;
 use crate::state::AppState;
 use crate::window_manager::CALENDAR;
 
@@ -54,7 +55,9 @@ pub fn open_editor(app: &AppHandle, date: String, id: Option<String>) -> tauri::
         return Ok(());
     }
 
+    let watch = StallWatch::start("open the editor", "reading the screen size");
     let size = (EDITOR_SIZE.0, editor_height(app, anchor));
+    watch.step("building the window");
     let script = format!("window.__EDITOR_OPEN__ = {};", serde_json::to_string(&target)?);
     let window = WebviewWindowBuilder::new(app, EDITOR, WebviewUrl::App("editor/index.html".into()))
         .title(title)
@@ -66,11 +69,13 @@ pub fn open_editor(app: &AppHandle, date: String, id: Option<String>) -> tauri::
         .visible(false)
         .initialization_script(script)
         .build()?;
+    watch.step("placing the window");
     if let Some((x, y)) = position_beside(app, anchor, size) {
         window.set_position(PhysicalPosition::new(x, y))?;
     }
     window.show()?;
     window.set_focus()?;
+    watch.until_main_thread_is_free(&window);
     Ok(())
 }
 
@@ -288,6 +293,8 @@ fn send_popup(app: &AppHandle, content: PopupContent) -> tauri::Result<()> {
     if app.get_webview_window(TOOLTIP).is_some() {
         return app.emit_to(TOOLTIP, "popup-show", content);
     }
+    // On a date with events, this window is built before the editor's.
+    let watch = StallWatch::start("open the popup", "building the window");
     let window = WebviewWindowBuilder::new(app, TOOLTIP, WebviewUrl::App("tooltip/index.html".into()))
         .title("DeskPebble")
         .decorations(false)
@@ -307,6 +314,7 @@ fn send_popup(app: &AppHandle, content: PopupContent) -> tauri::Result<()> {
     window.set_ignore_cursor_events(true)?;
     // Windows: not in the taskbar or Alt+Tab.
     crate::desktop::make_tool_window(&window);
+    watch.until_main_thread_is_free(&window);
     Ok(())
 }
 

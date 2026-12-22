@@ -84,6 +84,7 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 **桌面層**（`src-tauri/src/desktop/`）
 - macOS（`macos.rs`）：Accessory 類型的 App（不出現在 Dock 和 Cmd+Tab）；視窗層級在桌面圖示的上一層；每個桌面空間都顯示，Mission Control 不會把它推開。沒有在組字時，滑鼠事件不經過輸入法（修正了使用 1000 Hz 滑鼠和第三方輸入法時，選取文字延遲好幾秒的問題）。另外加了一個滑鼠追蹤區域，讓程式在背景時 hover 也有效。透明視窗需要開啟 `macOSPrivateApi`。
 - Windows（`win.rs`，2026-12-18 已在 Windows 10 上編譯並測試）：`WS_EX_TOOLWINDOW`（不出現在工作列和 Alt+Tab）；擁有者設成桌面視窗（Progman），按 Win+D 不會被藏起來，檔案總管重新啟動後會重設；備案：桌面變成前景時，把視窗重新顯示出來；視窗沒有焦點時，WebView2 切換成低記憶體模式。
+- Windows 安裝程式（`windows/hooks.nsh`）：複製檔案前（以及解除安裝前），用 `--quit` 啟動已安裝的程式，讓執行中的那份照選單的方式結束，並等它結束（最多 5 秒，再等 3 秒給 WebView2）。不這樣做的話，安裝程式自己的檢查會讓執行中的程式立刻退出，便條最後半秒打的字不會存。
 
 **程式碼結構**
 
@@ -98,7 +99,9 @@ src-tauri/src/      main.rs（啟動、外掛）、model.rs（資料結構、輸
                     state.rs（記憶體中的資料）、store.rs（JSON 檔）、commands.rs、
                     window_manager.rs（日曆和便條視窗、位置、鎖定）、
                     popups.rs（事件編輯視窗、事件總覽、hover 浮窗和提示框）、tray.rs、
-                    applog.rs（紀錄檔）、desktop/（mod.rs、macos.rs、win.rs）
+                    applog.rs（紀錄檔）、stall.rs（記下建立視窗時卡在哪一步）、
+                    desktop/（mod.rs、macos.rs、win.rs）
+src-tauri/windows/  hooks.nsh：Windows 安裝程式的額外步驟
 src-tauri/Info.plist  macOS：宣告 App 是繁體中文，系統提供的部分（日期選擇器）才會顯示中文
 tests/              前端單元測試（Node 內建的測試工具）
 scripts/            measure-mem.sh ＋ memreport.swift（macOS）、measure-mem.ps1（Windows）
@@ -109,10 +112,12 @@ docs/               計畫書、Windows 編譯步驟、入門教學
 
 外掛：single-instance、autostart、opener、dialog，加上 Tauri 內建的系統匣圖示。視窗位置存在我們自己的資料檔，不用 window-state 外掛。
 
-**錯誤紀錄。** Rust 的錯誤（`log_error!`）和網頁的錯誤都寫進 `deskpebble.log`（macOS `~/Library/Logs/com.deskpebble.desktop/`，Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`）。超過 256 KB 就重新開始。release 版沒有主控台。
+**錯誤紀錄。** Rust 的錯誤（`log_error!`）和網頁的錯誤都寫進 `deskpebble.log`（macOS `~/Library/Logs/com.deskpebble.desktop/`，Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`）。超過 256 KB 就重新開始。release 版沒有主控台。建立事件編輯視窗或 hover 浮窗超過 5 秒還沒完成時，紀錄檔會寫下停在哪一步（`stall.rs`）。
 
 **資源。** 事件驅動，不輪詢：唯一的計時器是換日檢查，最多每小時一次。閒置時沒有動畫。不載入網路資源（CSP `default-src 'self'`）。release 版以縮小體積為目標最佳化。
 macOS 的目標（日曆 ＋ 5 張便條、閒置）：所有程序加總記憶體 ≤ 110 MB、CPU ≈ 0%（≤ 0.1%）、2 秒內顯示所有視窗、24 小時沒有持續成長。Windows：記錄數字；記憶體超過 250 MB 再處理。
+
+**參數：** `--quit`（結束執行中的那一份，然後自己也結束；沒有程式在執行時不會開任何視窗）。
 
 **診斷用參數：** `--data-dir=<資料夾>`、`--spike-debug`（顯示畫面和事件統計）、`--spike-normal-level`（一般視窗層級）、`--spike-ime-mouse`（滑鼠事件照舊經過輸入法）、`--spike-normal-memory`（Windows：不用 WebView2 低記憶體模式）、`--spike-no-desktop-owner`（Windows：只用備案）。
 

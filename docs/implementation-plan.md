@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented (2026-12-21, appendix L) and awaits your confirmation. The full code review is in appendix I; beginner guides are in `docs/guide/`.
+> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented and confirmed on macOS (2026-12-21, appendix L); not tried on Windows yet. A fix for the hang after installing on Windows is written (2026-12-22, section 7), not tried on Windows yet. The full code review is in appendix I; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -70,6 +70,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Event overview (事件總覽) | Opened from the calendar's right-click menu. Lists only the date and the title; clicking an event opens it for changing; a trash can beside each event deletes it. No adding there. Yearly events have their own section at the top; the others are sorted by end date, latest first | You chose this (2026-12-20) |
 | Success toast | After an event is added, changed or deleted (in the editor or the overview), a dark, semi-transparent rounded box with a white check mark and white text shows in the middle of that window for about 1.2 s, then fades out. Clicks go through it. Texts: 「已新增事件」 (Event added), 「已儲存變更」 (Changes saved), 「已刪除事件」 (Event deleted) | You asked for this; you chose adding, changing and deleting (2026-12-21); in the middle of the window, not the screen, because that is where the user is looking (you changed it on 2026-12-21) |
 | Window of the toast | The hover popup's window is reused, so the toast costs no extra memory; a hover replaces a toast that is showing | You chose this (2026-12-21) |
+| Installing over a running copy (Windows) | The installer first quits DeskPebble the way the menu does (`--quit`), then waits for it | You approved this (2026-12-22) |
 | Lunar calendar / public holidays | Not done | You confirmed |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
@@ -145,6 +146,7 @@ deskpebble/
 ├─ src-tauri/
 │  ├─ Cargo.toml / tauri.conf.json / capabilities/default.json / icons/
 │  ├─ Info.plist                 macOS: the app's language, so system parts are in Chinese
+│  ├─ windows/hooks.nsh          Windows installer: quits the running copy first
 │  └─ src/
 │     ├─ main.rs                 startup, plugin registration
 │     ├─ model.rs                data types, input checks
@@ -154,6 +156,7 @@ deskpebble/
 │     ├─ commands.rs             commands the frontend calls
 │     ├─ window_manager.rs       create/restore windows, remember positions, lock
 │     ├─ tray.rs                 tray menu
+│     ├─ stall.rs                logs where building a window got stuck
 │     └─ desktop/                platform-specific: desktop layer settings
 │        ├─ mod.rs
 │        ├─ macos.rs
@@ -626,6 +629,23 @@ You approved this plan on 2026-12-21. Results are in appendix L.
 
 **Done when**: the tests pass and you confirm the toast in the real app.
 
+### Fix: hang after installing on Windows (2026-12-22)
+
+You approved this plan on 2026-12-22.
+
+**Problem**: after installing a new build over a running copy and starting it from the installer's last page, the first click on a date hung DeskPebble. After a restart all was well.
+
+**What your tests showed**: no hang when DeskPebble was quit from the menu before installing, and none when the new copy was started a minute later from the Start menu. So it seems to take both: the old copy closed by the installer, and an early start of the new one. The exact mechanism is not known; the best guess is that WebView2 processes of the old copy were still using the shared data folder.
+
+**Fix**: make every install like the first test.
+- `--quit` (`main.rs`): a second copy started with it makes the running one quit as from the menu, notes saved first. When none runs, nothing opens.
+- `src-tauri/windows/hooks.nsh`: before copying files, and before uninstalling, the installer starts the installed copy with `--quit`, waits up to 5 s for it to go, then 3 s more for WebView2. If it does not go, the installer closes it as before.
+- `stall.rs`: if building the editor or the hover popup is not done after 5 s, the log says at which step it stopped.
+
+**Checks (macOS, 2026-12-22, test copy)**: 56 Rust and 37 frontend tests pass; `--quit` with nothing running exits without opening or writing anything; with a copy running, both were gone after 0.6 s; a plain second launch leaves the running copy alone. The installer script can't be built on the Mac: it was only compared with the installer template and plugin of the Tauri version in use.
+
+**Done when**: on Windows, three installs in a row over a running copy that has this fix, started from the last page, don't hang on a click on a date. The first install over an older copy may still hang, since that copy doesn't know `--quit`; quit it from the menu first.
+
 ### Later (v2 candidates)
 Monthly and weekly recurring events, reminders at a set time, .ics import and export.
 
@@ -713,6 +733,7 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 
 **All-day use and resources**
 - [ ] Start at login; input typed just before quitting isn't lost
+- [ ] Installing over a running copy (one with `--quit`), three times: the installer doesn't ask to close DeskPebble; start it with the last page's box; clicking a date opens the editor; a note typed in just before is saved
 - [ ] Record the `measure-mem.ps1` memory numbers and Task Manager's CPU
 
 ## Appendix C: phase 0 results
@@ -1036,6 +1057,7 @@ Verification: all 26 Rust tests and 29 frontend tests pass; on macOS the real ap
 - The AI could not take a picture of the toast itself (too short for its tools), so the look is for you to check. Nothing in the log.
 
 ### For you to confirm
+- Your report (2026-12-21): you tried it on macOS and found no problems; merged into `main` (pull request #5). Windows is still open.
 - The look of the toast.
 - Deleting from the event overview (opened from the menu, which AI tools cannot open).
 - Typing in the editor right after a save; hovering a date during a toast shows the hover popup normally.

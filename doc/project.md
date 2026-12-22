@@ -84,6 +84,7 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 **Desktop layer** (`src-tauri/src/desktop/`)
 - macOS (`macos.rs`): Accessory app (no Dock, no Cmd+Tab); window level just above the desktop icons; shown on every Space and not pushed away by Mission Control. Mouse events skip the input method unless text is being composed (this fixed multi-second selection lag with a 1000 Hz mouse and a third-party input method). An extra mouse-tracking area keeps hover working while the app is in the background. Transparent windows need `macOSPrivateApi`.
 - Windows (`win.rs`, built and checked on Windows 10 on 2026-12-18): `WS_EX_TOOLWINDOW` (no taskbar, no Alt+Tab); owner set to the desktop window (Progman) so Win+D does not hide the windows, set again after Explorer restarts; a fallback that shows the windows again when the desktop comes to the front; WebView2 low-memory mode while a window is not focused.
+- Windows installer (`windows/hooks.nsh`): before copying files (and before uninstalling), it starts the installed copy with `--quit`, which quits the running one as the menu does, and waits for it (5 s at most, then 3 s for WebView2). Otherwise the installer's own check makes the running copy exit at once, without saving the notes' last half second.
 
 **Source layout**
 
@@ -98,7 +99,9 @@ src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input chec
                     state.rs (data in memory), store.rs (JSON files), commands.rs,
                     window_manager.rs (calendar and note windows, positions, lock),
                     popups.rs (event editor, event overview, hover popup and toast), tray.rs,
-                    applog.rs (log file), desktop/ (mod.rs, macos.rs, win.rs)
+                    applog.rs (log file), stall.rs (logs where building a window got stuck),
+                    desktop/ (mod.rs, macos.rs, win.rs)
+src-tauri/windows/  hooks.nsh: extra steps of the Windows installer
 src-tauri/Info.plist  macOS: declares Traditional Chinese, so system parts (the date picker) use it
 tests/              frontend unit tests (Node's built-in test runner)
 scripts/            measure-mem.sh + memreport.swift (macOS), measure-mem.ps1 (Windows)
@@ -109,10 +112,12 @@ docs/               plan, Windows build steps, beginner guides
 
 Plugins: single-instance, autostart, opener, dialog, plus Tauri's built-in tray icon. Window positions are kept in our own data files, not in a window-state plugin.
 
-**Errors.** Rust errors (`log_error!`) and page errors go to `deskpebble.log` (macOS `~/Library/Logs/com.deskpebble.desktop/`, Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`). The log starts over past 256 KB. Release builds have no console.
+**Errors.** Rust errors (`log_error!`) and page errors go to `deskpebble.log` (macOS `~/Library/Logs/com.deskpebble.desktop/`, Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`). The log starts over past 256 KB. Release builds have no console. If building the editor or the hover popup is not done after 5 s, the log says at which step it stopped (`stall.rs`).
 
 **Resources.** Event-driven, no polling: the only timer is the day-change check, at most once an hour. No idle animations. No network resources (CSP `default-src 'self'`). Release builds are optimized for size.
 Targets on macOS, calendar + 5 notes, idle: memory ≤ 110 MB for all processes together, CPU ≈ 0% (≤ 0.1%), all windows shown within 2 s, no growth over 24 hours. Windows: record the numbers; act if memory is above 250 MB.
+
+**Flags:** `--quit` (quits the running copy, then exits; opens nothing when none runs).
 
 **Diagnostic flags:** `--data-dir=<folder>`, `--spike-debug` (overlay with frame and event stats), `--spike-normal-level` (normal window level), `--spike-ime-mouse` (mouse events through the input method again), `--spike-normal-memory` (Windows: no WebView2 low-memory mode), `--spike-no-desktop-owner` (Windows: fallback only).
 

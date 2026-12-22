@@ -7,6 +7,7 @@ mod desktop;
 mod model;
 mod occurrences;
 mod popups;
+mod stall;
 mod state;
 mod store;
 mod tray;
@@ -14,13 +15,20 @@ mod window_manager;
 
 use tauri::{Manager, RunEvent};
 
+/// Quits the copy of DeskPebble that is running, then exits.
+const QUIT_FLAG: &str = "--quit";
+
 fn main() {
     let app = tauri::Builder::default()
         // Must be the first plugin: a second launch just exits, so two
         // copies never write the same files.
-        // Opening DeskPebble again while it runs shows hidden windows.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if window_manager::is_hidden() {
+        // Opening DeskPebble again while it runs shows hidden windows;
+        // with `--quit` it quits the running copy, just like the menu does
+        // (the Windows installer uses this, see windows/hooks.nsh).
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|a| a == QUIT_FLAG) {
+                tray::quit(app);
+            } else if window_manager::is_hidden() {
                 window_manager::set_hidden(app, false);
             }
         }))
@@ -50,6 +58,13 @@ fn main() {
         ])
         .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()))
         .setup(|app| {
+            // `--quit` got this far, so no other copy runs (see the
+            // single-instance plugin above): nothing to do.
+            if window_manager::has_flag(QUIT_FLAG) {
+                app.handle().cleanup_before_exit();
+                std::process::exit(0);
+            }
+
             // No Dock icon and no Cmd+Tab entry: the app lives in the menu bar.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);

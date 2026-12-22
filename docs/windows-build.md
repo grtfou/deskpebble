@@ -49,6 +49,7 @@ npm run tauri build -- --bundles nsis
 
 - The first build takes a few minutes.
 - Installer: `src-tauri\target\release\bundle\nsis\DeskPebble_0.1.0_x64-setup.exe`.
+- Installing over a running DeskPebble is fine: the installer quits it first. Only if the running copy is from before 2026-12-22, quit it from its menu yourself ("結束 DeskPebble", Quit DeskPebble), or the new copy may hang on the first click on a date.
 - If you'd rather not install it, you can also run `src-tauri\target\release\deskpebble.exe` directly.
 
 ## 4. Test
