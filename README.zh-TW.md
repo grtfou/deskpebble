@@ -36,6 +36,7 @@ npm test                                # 前端測試
 cd src-tauri && cargo test && cd ..     # Rust 測試
 npm run tauri build -- --bundles app    # macOS：做出 DeskPebble.app
 npm run tauri build -- --bundles nsis   # Windows：做出安裝檔
+npm run tauri build -- --no-bundle      # Windows：只做出 deskpebble.exe，不安裝直接使用
 ```
 
 技術：Tauri 2（Rust）＋ TypeScript ＋ Vite，前端沒有使用框架。

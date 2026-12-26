@@ -3,9 +3,11 @@ import { listen } from "@tauri-apps/api/event";
 import { api, type PopupContent, type TooltipContent } from "../shared/api";
 import { badge, findCategory } from "../shared/categories";
 import { dayHeading, fromIso, spanText } from "../shared/dates";
+import { COUNTRY_NAMES, holidayText } from "../shared/holidays";
 
 const box = document.getElementById("box")!;
 const date = document.getElementById("date")!;
+const holidays = document.getElementById("holidays")!;
 const list = document.getElementById("list")!;
 const toast = document.getElementById("toast")!;
 const toastText = document.getElementById("toast-text")!;
@@ -18,6 +20,21 @@ function showHover(content: TooltipContent): void {
   toast.classList.remove("run");
   box.hidden = false;
   date.textContent = dayHeading(fromIso(content.date));
+  holidays.replaceChildren(
+    ...content.holidays.map((h) => {
+      const row = document.createElement("div");
+      row.className = `hol ${h.country}`;
+      const country = document.createElement("span");
+      country.className = "hol-country";
+      country.textContent = COUNTRY_NAMES[h.country];
+      const name = document.createElement("span");
+      // Japanese shapes for characters both languages use.
+      if (h.country === "japan") name.lang = "ja";
+      name.textContent = holidayText(h);
+      row.append(country, name);
+      return row;
+    }),
+  );
   const shown = content.events.slice(0, MAX_EVENTS);
   // With any badge, every row keeps room for one, so the titles line up.
   box.classList.toggle("badges", shown.some((e) => findCategory(e.category)));
@@ -95,9 +112,17 @@ function show(content: PopupContent): void {
   }
 }
 
+// The script can run before the styles are there, and the popup is measured
+// as soon as it has content: wait until everything has loaded.
+const loaded = new Promise<void>((done) => {
+  if (document.readyState === "complete") done();
+  else window.addEventListener("load", () => done(), { once: true });
+});
+
 // Asks for the content only once it can hear about newer ones, so none that
 // is sent in between is missed.
-void listen<PopupContent>("popup-show", (e) => show(e.payload))
+void loaded
+  .then(() => listen<PopupContent>("popup-show", (e) => show(e.payload)))
   .then(() => api.tooltipReady())
   .then((content) => {
     if (content) show(content);

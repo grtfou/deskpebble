@@ -4,7 +4,7 @@
 
 這份教學會一步一步帶你在 Windows 10 上做出 DeskPebble。
 
-「編譯」就是把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。照著做，最後你會得到一個 DeskPebble 的**安裝檔**，連按兩下就能把 DeskPebble 裝到電腦上。
+「編譯」就是把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。照著做，最後你會得到一個 DeskPebble 的**安裝檔**，連按兩下就能把 DeskPebble 裝到電腦上。不想安裝的話，也可以只做出程式檔，直接打開來用：請看「[不安裝，直接使用 DeskPebble](#不安裝直接使用-deskpebble)」。
 
 > **注意**：Windows 版的 DeskPebble 還在測試中。編譯或使用時遇到問題，請照最後面的「[遇到問題怎麼辦](#遇到問題怎麼辦)」回報。想幫忙做完整測試的話，請看 [Windows 測試清單](../windows-build.zh-TW.md)。
 
@@ -21,6 +21,7 @@
 - [第 8 步：檢查程式有沒有問題（可以跳過）](#第-8-步檢查程式有沒有問題可以跳過)
 - [第 9 步：編譯](#第-9-步編譯)
 - [第 10 步：安裝 DeskPebble](#第-10-步安裝-deskpebble)
+- [不安裝，直接使用 DeskPebble](#不安裝直接使用-deskpebble)
 - [以後要更新到新版本](#以後要更新到新版本)
 - [遇到問題怎麼辦](#遇到問題怎麼辦)
 
@@ -252,6 +253,8 @@ DeskPebble 有寫好的「自動檢查」，可以確認程式在你的電腦上
 
 ## 第 9 步：編譯
 
+> **不想安裝嗎？** 跳過第 9、10 步，直接看「[不安裝，直接使用 DeskPebble](#不安裝直接使用-deskpebble)」。
+
 終於要做出 DeskPebble 了！執行：
 
 ```
@@ -295,7 +298,80 @@ npm run tauri build -- --bundles nsis
 
 ---
 
+## 不安裝，直接使用 DeskPebble
+
+這個做法取代第 9、10 步：只做出程式檔 `deskpebble.exe`，放進你自己的資料夾，從那裡打開。請先做完第 1～8 步。
+
+**做出來並打開**
+
+1. 如果 DeskPebble 正在開著，先關掉它：點小圖示 →「**結束 DeskPebble**」。
+2. 在 `C:\dev\deskpebble` 資料夾裡執行：
+
+   ```
+   npm run tauri build -- --no-bundle
+   ```
+
+   第一次大約要 **5～15 分鐘**。完成時會出現 ``Finished `release` profile`` 開頭的一行字，而且後面沒有錯誤。
+
+3. 建立一個放程式的資料夾。這裡用 `C:\DeskPebble`：
+
+   ```
+   mkdir C:\DeskPebble
+   ```
+
+4. 把程式複製進去：
+
+   ```
+   copy /Y src-tauri\target\release\deskpebble.exe C:\DeskPebble\
+   ```
+
+   看到「複製了 1 個檔案。」就是成功了。
+
+5. 打開這個資料夾：
+
+   ```
+   start C:\DeskPebble
+   ```
+
+6. 連按兩下 **deskpebble**。出現深色的月曆，就成功了！🎉
+7. 想在開機時自動打開的話，點小圖示 →「**開機時啟動**」。
+
+> **小提醒**：這個做法不會在「開始」裡加上 DeskPebble。想要方便打開的話，在 **deskpebble** 上按滑鼠右鍵 →「傳送到」→「桌面（建立捷徑）」。
+
+**你的資料在哪裡**
+
+資料不在程式旁邊，而是在 `%APPDATA%\com.deskpebble.desktop\`，和安裝版的 DeskPebble 是同一個地方。第一次打開時，DeskPebble 會自己建立這個資料夾，在新電腦上也一樣。所以：
+
+- 用新版的 `deskpebble.exe` 換掉舊的，不會動到你的事件和便條。
+- **只把 `deskpebble.exe` 複製到另一台電腦，事件和便條不會跟著過去**：那裡的 DeskPebble 一開始是空的。想一起帶過去，要把資料夾也複製過去，做法請看[你的資料放在哪裡](using.zh-TW.md#11-你的資料放在哪裡)。
+
+**要注意的事**
+
+- **平常不要直接打開 `src-tauri\target` 裡面的那一份。** 下次編譯時要換掉那個檔案，它開著的話就換不掉。
+- **搬動資料夾或改名字之後**，「開機時啟動」還是會去找舊的位置，開機時就不會打開 DeskPebble。請從新的位置打開它，再點兩次「開機時啟動」：第一次關掉，第二次重新打開。
+- **不會自動幫你裝 WebView2。** DeskPebble 要靠這個微軟的元件才能顯示視窗。Windows 10 通常已經有了；如果打開 DeskPebble 後什麼都沒出現，請到 <https://developer.microsoft.com/microsoft-edge/webview2/> 下載「Evergreen Bootstrapper」（常青啟動載入器），裝好再試一次。
+- **要在另一台電腦上用**，只要複製 `deskpebble.exe` 就好，那台電腦不用裝第 1～4 步的工具。那台電腦也要是 64 位元的 Windows 10。
+- **不要換回舊版。** 新版存過的資料，舊版的 DeskPebble 可能讀不懂。
+
+**如果以前安裝過 DeskPebble**
+
+兩種做法用的是同一份資料，所以你的事件和便條都還在。一次只能開一個，所以最好只留一個：
+
+1. 從選單結束 DeskPebble。
+2. 打開「設定」→「應用程式」，找到 DeskPebble，按「解除安裝」。**不要勾選**刪除程式資料的那個框，不然你的事件和便條會不見。
+3. 打開 `C:\DeskPebble\deskpebble.exe`。解除安裝會關掉「開機時啟動」，需要的話請重新打開。
+
+**想移除的話**
+
+1. 先關掉「開機時啟動」，再結束 DeskPebble。
+2. 刪除 `C:\DeskPebble` 資料夾。
+3. 事件和便條還會留在 `%APPDATA%\com.deskpebble.desktop\`。確定不要了，才把那個資料夾也刪掉。
+
+---
+
 ## 以後要更新到新版本
+
+**有安裝 DeskPebble 的話（第 10 步）：**
 
 1. 先把正在開著的 DeskPebble 關掉：點小圖示 →「**結束 DeskPebble**」。
 2. 在命令提示字元一行一行執行：
@@ -319,6 +395,33 @@ npm run tauri build -- --bundles nsis
 3. 照[第 10 步](#第-10-步安裝-deskpebble)，再安裝一次新的安裝檔。你的事件和便條不會不見，因為它們存在另一個地方。
 4. 如果安裝程式說電腦裡有較舊的版本（an older version，例如從 0.1.0 更新到 0.5.0 時），請選「**Do not uninstall**」（不要解除安裝），再按 **Next**。畫面一開始選的是「Uninstall before installing」（先解除安裝），那樣會關掉「開機時啟動」。萬一進了解除安裝的畫面，**不要勾選**刪除程式資料的那個框，不然你的事件和便條會不見。
 
+**沒有安裝、直接使用的話：**
+
+1. 先把正在開著的 DeskPebble 關掉：點小圖示 →「**結束 DeskPebble**」。
+2. 在命令提示字元一行一行執行：
+
+   ```
+   cd /d C:\dev\deskpebble
+   ```
+
+   ```
+   git pull
+   ```
+
+   ```
+   npm ci
+   ```
+
+   ```
+   npm run tauri build -- --no-bundle
+   ```
+
+   ```
+   copy /Y src-tauri\target\release\deskpebble.exe C:\DeskPebble\
+   ```
+
+3. 重新打開 `C:\DeskPebble\deskpebble.exe`。你的事件和便條都還在。小圖示選單裡的「About」會顯示版本和編譯日期，可以用來確認是不是新版。
+
 ---
 
 ## 遇到問題怎麼辦
@@ -332,7 +435,8 @@ npm run tauri build -- --bundles nsis
 | 有 `could not find` 和 `Cargo.toml` 的一行字，或 `Could not read package.json` | 不在正確的資料夾裡 | 先執行 `cd /d C:\dev\deskpebble`，再試一次。 |
 | `fatal: destination path 'deskpebble' already exists` | 程式碼已經下載過了 | 不用再下載。執行 `cd /d C:\dev\deskpebble`，然後繼續下一步。 |
 | 下載到一半停住、或出現 `network`、`timed out` 之類的字 | 網路不穩 | 確認網路正常，再執行一次同一行指令。 |
-| 安裝時出現「Windows 已保護您的電腦」 | Windows 不認得這個自己做的程式 | 按「**其他資訊**」，再按「**仍要執行**」。 |
+| 複製 `deskpebble.exe` 時，出現檔案「正由另一個程序使用」之類的字 | DeskPebble 還開著 | 點小圖示 →「**結束 DeskPebble**」，再執行一次 `copy` 那行指令。 |
+| 安裝或打開 DeskPebble 時出現「Windows 已保護您的電腦」 | Windows 不認得這個自己做的程式 | 按「**其他資訊**」，再按「**仍要執行**」。 |
 
 還是解決不了的話：
 

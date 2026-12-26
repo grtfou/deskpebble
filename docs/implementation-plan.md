@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented and confirmed on macOS (2026-12-21, appendix L); not tried on Windows yet. A fix for the hang after installing on Windows is written (2026-12-22, section 7), not tried on Windows yet. The fixes of the second full code review are confirmed on macOS (2026-12-22, appendix M); not tried on Windows yet. The full code review is in appendix I; beginner guides are in `docs/guide/`.
+> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented and confirmed on macOS (2026-12-21, appendix L); not tried on Windows yet. A fix for the hang after installing on Windows is written (2026-12-22, section 7), not tried on Windows yet. The fixes of the second full code review are confirmed on macOS (2026-12-22, appendix M); not tried on Windows yet. Phase 9 (public holidays of Taiwan and Japan) is implemented and confirmed on macOS (2026-12-26, appendix N); the dialog after a failed update was tested by the AI at your request; not tried on Windows yet. The full code review is in appendix I; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -42,7 +42,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 - Platforms: macOS (Intel) and Windows 10.
 
 ### 1.2 Not in v1
-- Lunar calendar, public holidays
+- Lunar calendar (public holidays were added later, in phase 9)
 - Light and dark themes (one fixed look)
 - Sync, code signing, notarization, public release
 - Italics, underline and lists in notes
@@ -76,7 +76,15 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | "移除連結" (Remove link) on a bare URL | It stays plain text for good. The note format gets one more escape for it, `https\://…` | You chose this (2026-12-22) |
 | "About" in the tray menu | Above "開機時啟動" (Start at login), only in the tray icon's menu, not in the calendar's right-click menu. Shows DeskPebble's own icon (not the system's exclamation mark), the app's name, the version and the day this version was last built | You asked for this (2026-12-22) |
 | Version number | 0.5.0 (was 0.1.0 until then) | You decided (2026-12-22) |
-| Lunar calendar / public holidays | Not done | You confirmed |
+| Windows without installing | Also offered, next to the installer: `deskpebble.exe` alone, built with `--no-bundle` and put in any folder. No code change; the data stays in `%APPDATA%`, shared with an installed copy. Not chosen: data in a folder next to the program | You chose this (2026-12-22) |
+| Lunar calendar | Not done | You confirmed |
+| Public holidays (國定假日) | Taiwan and Japan, from government sources only (phase 9). Until 2026-12-26: not done | You asked for this (2026-12-26) |
+| How a holiday looks | A line under the day number, red for Taiwan and blue for Japan; a day off in Taiwan also has a red number | You chose this (option A, 2026-12-26). Not chosen: a colored cell, a small dot on the left |
+| Taiwan's holidays without a day off | Not shown, and no switch for them: Japan has none, and Taiwan has too many | You chose this (2026-12-26) |
+| Holidays of years not announced yet | Worked out by the rules and marked too, so plans for later years show them; official data replaces them at the next update | You asked for this (2026-12-26) |
+| Network | The app stays offline, with one exception for the holidays: only while updating (you choose "立即更新", or an update day has come), and only the listed government sites | You decided (2026-12-26) |
+| A failed "立即更新" | A system dialog with the reason and what to do, not a toast: a format changed by the government needs a new version of DeskPebble, and you have to know that | You asked for this (2026-12-26); the dialog is my suggestion |
+| When holidays are updated | By itself in November, on several days, used only when two fetches agree (until the end of December if that fails); and "立即更新" (Update now) in the menu | You asked for November and several tries; the rest are defaults you accepted (2026-12-26) |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
 | Look | Dark, semi-transparent style, no themes, weeks start on Sunday, adjustable opacity | You confirmed |
@@ -702,6 +710,96 @@ DeskPebble
 
 **Done when**: the tests pass and you confirm the menus and the dialog in the real app. (Done on macOS, 2026-12-22; Windows is open.)
 
+### Phase 9: public holidays of Taiwan and Japan (2026-12-26)
+
+You made the choices and approved this plan on 2026-12-26, with one addition: a failed "立即更新" must be plain to see, since a site may change its format one day and DeskPebble then needs a new version.
+
+**What you see**
+```
+ 15      20      1        (day number)
+ ──      ──      ──
+ red     blue    red|blue
+ Taiwan  Japan   both on the same day: left half Taiwan, right half Japan
+```
+- A 2 px line at the bottom of the cell; a day off in Taiwan also gets the red day number of a Sunday. The dot, the badge, "+" and today's circle stay as they are. Days of the previous and next month are lighter, as now.
+- Only days off, make-up days (補假) included. Japan has no public holiday without a day off (Act on National Holidays, article 3). Taiwan's days without a day off (about 35 a year) are not shown, and there is no switch for them.
+- Hover popup: one line for each holiday above the events, with the country and the official name: 「台灣　中秋節」, 「日本　敬老の日」. A day worked out by the rules, not announced yet, says so: 「台灣　國慶日（推算）」. The popup now also shows on a day that has a holiday but no event.
+- Menu (tray icon and calendar), under the opacity items: 「國定假日 ▸」 (Public holidays) with 「✓ 台灣」 (Taiwan), 「✓ 日本」 (Japan) and 「立即更新」 (Update now).
+- Holidays are not events: they are not in the event overview or the editor, cannot be changed or deleted, and `events.json` does not change.
+
+**Which days: three layers, the first one that has the year wins**
+1. Official data the app fetched (`holidays.json`).
+2. Official data built into the app: 2026 and 2027, so it works right after installing, without the network.
+3. Worked out by the rules, for the later years up to 2050. Later official data replaces it, year by year and country by country.
+
+Nothing shows before 2026 or after 2050: the official tables of lunar dates and equinoxes end in 2050.
+
+**Sources** (governments only)
+
+| Data | Source | Fetched by the app |
+|---|---|---|
+| Taiwan, days off | Directorate-General of Personnel Administration (DGPA), office calendar, [data.gov.tw dataset 14718](https://data.gov.tw/dataset/14718). By its own rule the next year is out by 30 June, at the latest 31 August | yes |
+| Japan, days off | [Cabinet Office](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html), `syukujitsu.csv`; the next year is out in February | yes |
+| Taiwan, rules | [Act on memorial days and holidays](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0020095) (articles 4, 5, 6, 8) and the DGPA's directions on make-up days (points 3 and 4, 2025) | no, code |
+| Taiwan, lunar dates | Central Weather Administration, [data.gov.tw dataset 157677](https://data.gov.tw/dataset/157677) (2022–2050) | no, built-in table |
+| Tomb Sweeping Day (清明節) | The same dataset has it only up to 2028; later years from the usual formula, equal to the Hong Kong Observatory's calendars for all of 2026–2050 | no, built-in table |
+| Japan, equinoxes | [National Astronomical Observatory of Japan](https://www.nao.ac.jp/faq/a0301.html) (2020–2050, "for reference") | no, built-in table |
+
+The lunar dates must come from this table, not from the system's or a library's Chinese calendar: the one in Node puts Lunar New Year 2027 on 7 February, the official date is 6 February.
+
+**Rules for later years**
+- Taiwan: 1 January, 28 February, 4 April, Tomb Sweeping Day, 1 May, Dragon Boat Festival, Mid-Autumn Festival, 28 September, 10 October, 25 October, 25 December, and five days from the day before Lunar New Year's Eve to the third day of the new year.
+  - Children's Day (4 April) on the same day as Tomb Sweeping Day: the day before is off; if that day is a Thursday, the day after.
+  - On a Saturday, the working day before is off; on a Sunday, the next one. For Lunar New Year the DGPA may choose either side; we take the days after, as in every calendar from 2017 to 2027.
+  - If the first working day after Lunar New Year is a Friday, the make-up day of 28 February may move there (point 4; only 2037 before 2050).
+- Japan: the 16 holidays; one on a Sunday moves to the next day that is not a holiday; a day between two holidays is off too.
+- Checked on 2026-12-26 with a script: Taiwan 2026 and 2027 (the years under the present law) are the same as the official calendars, day by day. For 2022–2025, with the holidays of that time, only bridge days (no longer done), the day before New Year's Eve and the holidays added in 2025 differ. Japan: 2007–2018 and 2022–2027 are all the same (2019–2021 had special laws).
+- Two holidays on the same day (28 September 2042) count as one day off, with one make-up day; the law only speaks about Children's Day.
+- What the rules cannot know: a change of the law, a one-time holiday, and which side the make-up days of Lunar New Year go.
+
+**Updating**
+- **By itself, only in November and December**, for the next year: on 1, 8, 15 and 22 November, then every 7 days until 27 December; if DeskPebble was not running that day, the next time it runs in those months. It stops for the year as soon as the data is confirmed.
+- Confirmed means: two fetches on different days gave the same data. Only then it is used. Each country counts on its own, so a problem with one does not hold up the other.
+- A failed fetch is tried again the next day, at most once a day. The data in use stays.
+- **"立即更新"** fetches at once and uses the data as soon as it passes the checks. A toast in the middle of the calendar says 「已更新國定假日」 (updated) or 「國定假日沒有變動」 (no change). This is the way to get a change of the law during the year: in 2025 Taiwan added days off for the same year.
+- **When "立即更新" fails**, a system dialog (the one "About" uses) stays until you close it, so it can't be missed. For each country it says what happened, and what to do:
+  - no connection, or the site is down: check the network and try again later;
+  - the site answers, but not with what DeskPebble knows (another format, a file that has moved, a year that should be out by now is missing): DeskPebble probably needs a new version. The dialog gives the reason in a few words, to pass on when it gets fixed.
+  - two rare ones: `curl` does not start, or the data cannot be saved.
+  - The last line says where the log file with the details is.
+  - The calendar keeps the holidays it had; a country that worked is updated all the same.
+- A year not published yet is no failure: Taiwan's next year is expected from September on, Japan's from March on.
+- Each update fetches this year and the next. No new timer: the calendar's day-change check (at most once an hour) and the start of the app tell Rust to look at the date.
+
+**Network: the one exception to "no network"**
+- When: only in the two cases above. Every request goes through one function, which needs to be told which of the two it is.
+- Where: `https` to exactly `data.gov.tw`, `www.dgpa.gov.tw` and `www8.cao.go.jp`, a fixed list in the code. The address of Taiwan's file comes from the data.gov.tw answer and must be on the list too. Redirects are not followed. (Tried on macOS: all three work this way.)
+- At most 4 requests per update, 30 s and 2 MB each. Nothing about the user is sent.
+- How: the `curl` that is part of macOS (`/usr/bin/curl`) and Windows 10 (`System32\curl.exe`), started by its full path, without the user's curl settings (`-q`), and gone afterwards. No network library in the app, so no memory while idle. **Not tried on Windows yet.**
+- The pages stay without network: the CSP does not change.
+
+**Checks before data is used**
+- Taiwan: the expected header; every day of the year exactly once, in order, with the right weekday; the day-off mark is 0 or 2; 105 to 135 days off; 1 January, 28 February and 10 October are off. Two files for one year: the last one listed (a corrected version). UTF-8 and Big5 both occur.
+- Japan (Shift_JIS): the expected header; real dates in order; 1 January is there; 15 to 25 days a year.
+- Anything else (an error page, half a file) counts as a failed fetch and goes to the log.
+
+**How**
+- `src-tauri/src/holidays/` (new): `rules.rs` (the rules and the table for 2026–2050), `source.rs` (fetching, reading, checking), `mod.rs` (the three layers, when an update is due). The official data for 2026 and 2027 is built into the program as the files the governments published, read by the same code as a fetched file.
+- `holidays.json` in the data folder: the official days by country and year, the last fetch that is not confirmed yet, the date of the last try, and the year confirmed. If it is lost or broken, the built-in data is used.
+- `settings.json` gets `holidays: { taiwan: true, japan: true }`; a missing field means "on", so the version stays 1.
+- Commands `list_holidays(from, to)` and `day_started()`; event `holidays-changed`. `TooltipContent` also gets the day's holidays.
+- New crate: `encoding_rs`, to read Big5 and Shift_JIS.
+
+**Steps**: (1) rules, table and built-in data, with tests; (2) calendar line and popup; (3) menu and settings; (4) fetching, checks and "立即更新"; (5) the November update; (6) a test build with a test folder, memory measured again, documents (also `docs/guide/using.md`).
+
+**Tests**
+- Rust: the rules against the official 2026 and 2027 of both countries and Japan's earlier years; the special cases (2028: 4 April twice; 2037; 2042: two holidays on 28 September); reading real files in all three encodings; each check refuses a damaged file; other hosts, `http` and redirects are refused; the update days, also with the computer off, a failure and a confirmed year; the text of the failure dialog for each kind of failure; the first fetch is not used, the second equal one is; official data replaces a worked-out year.
+- Frontend: the marks of a cell (Taiwan, Japan, both, with a dot, a badge, today).
+- Real app: the calendar at 190 × 180; the popup; "立即更新" with and without a network. The menu is yours to check.
+- Windows: the same, `curl.exe` first of all.
+
+**Done when**: the tests pass, the memory targets still hold, and you confirm it in the real app.
+
 ### Later (v2 candidates)
 Monthly and weekly recurring events, reminders at a set time, .ics import and export.
 
@@ -787,6 +885,7 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 - [ ] "事件總覽…" (Event overview…) opens from both menus; changing and deleting from it; choosing it again brings the window to the front
 - [ ] "About" is above "開機時啟動" (Start at login) in the notification area icon's menu, not in the calendar's; the dialog shows DeskPebble's own icon, its name, the version and the day of the build
 - [ ] Adding, changing and deleting an event (in the editor and in the overview) shows 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 in the middle of that window, above it; gone after about 1.5 s; the editor keeps the keyboard; clicks go through it
+- [ ] Public holidays: the red and blue lines and the red numbers; the names in the popup; "國定假日" (Public holidays) in both menus switches each country; "立即更新" (Update now) shows a toast, without a console window appearing, and with the network off a dialog that names both countries
 
 **All-day use and resources**
 - [ ] Start at login; input typed just before quitting isn't lost
@@ -1160,3 +1259,39 @@ The design is in section 7. Also fixed: while unlocked, the "固定位置" (Lock
 **Result (2026-12-22)**: you tried the macOS items of this appendix in the installed app and found no problems. The Windows items are still open.
 
 **For you to confirm**: right-click a bare URL in a note → "移除連結" (Remove link), click another window: it stays plain text. ⌘W in the editor with text typed: the bar shows.
+
+## Appendix N: phase 9 results
+
+### What was built
+- `src-tauri/src/holidays/`: `rules.rs` (the law and the table for 2026–2050), `source.rs` (fetching, reading, checking; `SITES` is the list of allowed sites, `Why` the two reasons to go online), `mod.rs` (which source counts for a year, when an update is due, the update itself, the text of the failure dialog). `data/` holds the official files as published; `data/test/` a Big5 file and the file list of data.gov.tw, for tests only.
+- `holidays.json` and the `holidays` part of `settings.json`; commands `list_holidays` and `day_started`; event `holidays-changed`; the submenu "國定假日" (`tray.rs`), whose update item reads 「更新中…」 (updating) while one runs.
+- Calendar: `src/shared/holidays.ts`, the lines and the red number in `calendar.css`. Popup: the holidays above the events.
+- Release builds stop at the first panic, so an error while reading a fetched file cannot be caught: a test feeds 1,200 damaged files to the code that reads them, and none may crash it.
+- Found on the way: the popup page could measure its content before its styles were loaded (only the first popup after a start; seen in the page renderer below, not in the app). It now waits for them.
+
+### Automatic checks (2026-12-26)
+- 79 Rust tests (20 new) and 46 frontend tests (4 new) pass; the TypeScript check passes. Two more Rust tests only run by hand: one fetches from the real sites, one prints all worked-out days.
+- The rules in Rust against the script used for the plan, every day of 2026–2050 in both countries: the same, but for days that are free anyway (the script also marked the weekend day before 4 April) and 2042 (one make-up day instead of two for two holidays on one day). The tests found a mistake on the way: a make-up day too many when 4 April is both holidays and on a weekend.
+- The real sites: both countries fetched in 2.5 s. With a dead connection: "no connection", as it should be.
+- The Windows code was type-checked on the Mac, without errors or warnings (not built, not run).
+
+### In the real app (2026-12-26, test copy with its own data folder, by the AI)
+- Started on 26 December with no `holidays.json`: it fetched both countries by itself, stored the data as unconfirmed and did not use it. Started again on the same day: no second fetch.
+- With a first fetch dated 19 December in the file: the fetch of 26 December was the same, so the data was used and 2027 marked as confirmed. With the first one on 20 December (an update day): no fetch, the next day for it is the 27th.
+- Without a connection: the failure went to the log only, the day counts as tried, and the built-in data stays.
+- Calendar only, idle: 48.3 MB for all processes, CPU 0.01%. Nothing in the log.
+- The screen could not be photographed this time (the tool did not find the new test copy). Instead, the built pages were drawn by the system's WebKit, the engine the app uses, with the real holidays: the lines, the red number, the badge, the dot and today's circle at 190 × 180, and the popups with one country, both, an event, and 「（推算）」 look right.
+
+### Confirmed by you on macOS (2026-12-26, test copy)
+- You found everything all right: the lines and the popup on your desktop, the switches "台灣" (Taiwan) and "日本" (Japan), and "立即更新" (Update now).
+- The test copy's data agrees: the switches were saved, and "立即更新" fetched both countries at 13:54. It logged no failed update, so the failure dialog did not come up in this trial; you asked the AI to test it.
+
+### The failure dialog, tested by the AI at your request (2026-12-26)
+- Native menus cannot be driven by the AI's tools, so a temporary build (not in the repo) of the committed code chose the menu item "立即更新" by itself 5 s after the start, through the same code as a click. Two more changes, for the test only: the dialog closed by itself after 18 s, and the text it was given went to the log.
+- Without a connection: the system dialog "國定假日更新失敗" (Updating the holidays failed) came up at once and stayed until its time limit; both countries say 「連不上政府網站，或網站暫時故障。」 (the site cannot be reached, or is out of order), with the advice to try again later.
+- With sites that answer something else (a moved page): both countries say that the government's data is different from before, with the advice that DeskPebble may need a new version.
+- Both times `holidays.json` was the same afterwards, the calendar stayed open, and the test copy quit normally.
+- The dialog was seen through the system's window list (its size and how long it stayed), not in a picture. In the real app it has no time limit.
+
+### Still to confirm
+- Windows: all of phase 9, "立即更新" first (it uses `System32\curl.exe`).

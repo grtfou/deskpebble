@@ -279,11 +279,32 @@ pub struct Settings {
     pub locked: bool,
     pub calendar: CalendarSettings,
     pub note_opacity: f64,
+    pub holidays: HolidaySettings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { locked: false, calendar: CalendarSettings::default(), note_opacity: 1.0 }
+        Self {
+            locked: false,
+            calendar: CalendarSettings::default(),
+            note_opacity: 1.0,
+            holidays: HolidaySettings::default(),
+        }
+    }
+}
+
+/// Whose public holidays the calendar shows. A file from before there were
+/// any (0.5.0) has no such field: both.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HolidaySettings {
+    pub taiwan: bool,
+    pub japan: bool,
+}
+
+impl Default for HolidaySettings {
+    fn default() -> Self {
+        Self { taiwan: true, japan: true }
     }
 }
 
@@ -326,7 +347,17 @@ pub fn build_date() -> String {
 
 /// The date in Taiwan (UTC+8, no summer time) at a Unix time.
 fn taiwan_date(secs: i64) -> String {
-    let mut iso = iso_from_unix(secs + 8 * 3600);
+    iso_date_from_unix(secs + 8 * 3600)
+}
+
+/// Today in Taiwan: `YYYY-MM-DD`.
+pub fn today_in_taiwan() -> String {
+    taiwan_date(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64)
+}
+
+/// The UTC date at a Unix time: `YYYY-MM-DD`.
+pub fn iso_date_from_unix(secs: i64) -> String {
+    let mut iso = iso_from_unix(secs);
     iso.truncate("YYYY-MM-DD".len());
     iso
 }

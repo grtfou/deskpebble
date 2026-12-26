@@ -27,8 +27,9 @@ DeskPebble 是什麼、在這個專案工作的規則，以及程式的架構。
 - 事件編輯視窗有還沒儲存的文字時：關閉、換到另一天或另一個事件之前，先在底部用一列詢問（儲存、放棄、繼續編輯）。
 - 便條：可以開很多張，一張一個視窗；新便條出現在日曆旁邊（右邊，放不下改左邊、下面、上面；那裡已經有便條就錯開 30 px；一定在日曆所在的螢幕上）；沒有標題欄位（要標題就用粗體）；8 種紙色；粗體和連結（只接受 `http`、`https`、`mailto`）；貼上一律變成純文字；自動存檔，存不了的時候（超過 100,000 字，或檔案寫不進去）底部顯示一行紅字；刪除前會先詢問。
 - 共通：鎖定位置；日曆和便條的背景透明度分開設定；系統匣選單（macOS 選單列、Windows 通知區），在日曆上按右鍵也會出現；開機時啟動；「About」（DeskPebble 的圖示、名稱、版本號碼、編譯日期；只在系統匣圖示的選單裡）。沒有設定視窗。
+- 台灣和日本的國定假日（docs/implementation-plan.md 第 9 階段）：只標有放假的日子，日期數字下面一條紅線（台灣）或藍線（日本），台灣的數字也變紅；名稱在 hover 浮窗；還沒公告的年份照規則推算，到 2050 年；選單裡的「國定假日」有兩國各自的開關和「立即更新」；更新失敗時，用系統對話框說明原因。
 
-第一版不做：農曆、國定假日、深淺色主題、同步、便條的斜體／底線／清單。
+第一版不做：農曆、深淺色主題、同步、便條的斜體／底線／清單。
 第二版候選：每月和每週的循環事件、到時間提醒、`.ics` 匯入匯出。
 
 ## 規則
@@ -72,12 +73,13 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 
 **資料流。** 資料只有 Rust 端的那一份（`state.rs`）。網頁透過 Tauri command 讀寫（`src/shared/api.ts` → `commands.rs`），不直接碰檔案。資料改變後，Rust 發出事件，讓相關的視窗重畫。使用者輸入的內容（事件、便條文字）經過 `AppState::try_update`：檔案寫不進去時，會復原這次修改，並把錯誤告訴網頁。
 
-**資料檔。** 放在 App 的資料夾（macOS `~/Library/Application Support/com.deskpebble.desktop/`，Windows `%APPDATA%\com.deskpebble.desktop\`）：`events.json`、`notes.json`、`settings.json`，每個都有 `schemaVersion` 和版本升級的轉換。
+**資料檔。** 放在 App 的資料夾（macOS `~/Library/Application Support/com.deskpebble.desktop/`，Windows `%APPDATA%\com.deskpebble.desktop\`）：`events.json`、`notes.json`、`settings.json`、`holidays.json`（從政府網站抓來的國定假日；沒有這個檔案時用內建的資料），每個都有 `schemaVersion` 和版本升級的轉換。
 - 寫檔時先寫進 `*.tmp`，寫到磁碟後再改名蓋過原檔（Windows 上改名失敗會重試，最多 0.2 秒）。
 - 每次啟動後第一次寫檔前，先把原檔複製成 `*.bak`。讀不了的檔案改名成 `*.broken-<時間>` 保留，改用 `.bak`。
 - 位置：`x`、`y` 是實體像素；`width`、`height` 是邏輯像素。日期是本地日期字串，不做時區換算。
 - `events.json` 是第 3 版：第 2 版加入 `category`（類別代號，或 `null`），第 3 版加入 `endDate`（最後一天，或 `null`）和 `repeat`（`"yearly"`，或 `null`）；`date` 是第一天。讀到較舊的檔案時會先升級。舊版 DeskPebble 不接受較新的檔案（會把它另存成 `*.broken-<時間>`，改用 `.bak`）。
 - 事件顯示在哪些天，只由 `occurrences.rs` 計算；月曆、編輯視窗的列表和浮窗都問它。
+- 哪些天是國定假日，只由 `holidays/` 決定：每一國的每一年，先用抓來的資料，沒有就用編進程式的官方檔案（2026、2027 年，`holidays/data/`），再沒有就照法律的規則推算（`rules.rs`，到 2050 年）。假日不會寫進 `events.json`。
 - 視窗的標題列如果不在任何螢幕上（例如外接螢幕拔掉了），啟動時和按「顯示全部」時會移回主螢幕。
 
 **便條格式。** Markdown 的一部分：`**粗體**`、`[文字](網址)`、單獨的網址顯示成連結、換行，跳脫字元 `\*`、`\[`、`\]`、`\\`，以及 `https\://…`，代表不是連結的網址（用過「移除連結」；編輯區裡是 `<span data-plain-url>`）。編輯區是 `contenteditable`；`src/shared/markdown.ts` 把 DOM 整理成「一行行的文字片段」，所以 WebKit（macOS）和 Chromium（Windows）存出來的內容一樣。
@@ -86,6 +88,7 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 - macOS（`macos.rs`）：Accessory 類型的 App（不出現在 Dock 和 Cmd+Tab）；視窗層級在桌面圖示的上一層；每個桌面空間都顯示，Mission Control 不會把它推開。沒有在組字時，滑鼠事件不經過輸入法（修正了使用 1000 Hz 滑鼠和第三方輸入法時，選取文字延遲好幾秒的問題）。另外加了一個滑鼠追蹤區域，讓程式在背景時 hover 也有效。透明視窗需要開啟 `macOSPrivateApi`。程式有自己的選單（`tray::app_menu`），不會顯示，但提供視窗的快捷鍵（⌘Q 和選單列的「結束」一樣、⌘W、編輯用的按鍵）。
 - Windows（`win.rs`，2026-12-18 已在 Windows 10 上編譯並測試）：`WS_EX_TOOLWINDOW`（不出現在工作列和 Alt+Tab）；擁有者設成桌面視窗（Progman），按 Win+D 不會被藏起來，檔案總管重新啟動後會重設；備案：桌面變成前景時，把視窗重新顯示出來；視窗沒有焦點時，WebView2 切換成低記憶體模式。
 - Windows 安裝程式（`windows/hooks.nsh`）：複製檔案前（以及解除安裝前），用 `--quit` 啟動已安裝的程式，讓執行中的那份照選單的方式結束，並等它結束（最多 5 秒，再等 3 秒給 WebView2）。不這樣做的話，安裝程式自己的檢查會讓執行中的程式立刻退出，便條最後半秒打的字不會存。
+- Windows 不安裝直接使用（使用者選的，2026-12-22）：同一個 `deskpebble.exe`，用 `--no-bundle` 編譯，複製到任何資料夾。沒有專用的程式碼：資料仍在 `%APPDATA%`，和安裝版共用。考慮過把資料放在程式旁邊，沒有選。
 
 **程式碼結構**
 
@@ -94,9 +97,13 @@ src/                前端，一個視窗一個資料夾：calendar/ note/ edito
 src/shared/         api.ts（command）、dates.ts（月曆格、週數、日期範圍）、
                     markdown.ts（便條格式）、frame.ts（拖曳、調整大小、鎖定的介面）、
                     categories.ts（事件類別：名稱、顏色、SVG 徽章）、
+                    holidays.ts（國定假日的標記和文字）、
                     errors.ts、theme.css
 src-tauri/src/      main.rs（啟動、外掛）、model.rs（資料結構、輸入檢查）、
                     occurrences.rs（事件顯示在哪些天、總覽的順序）、
+                    holidays/（國定假日：mod.rs 決定哪些天、什麼時候更新；
+                    rules.rs 法律規則、2026～2050 年的表格；source.rs 抓取和檢查；
+                    data/ 官方檔案，data/test/ 只給測試用）、
                     state.rs（記憶體中的資料）、store.rs（JSON 檔）、commands.rs、
                     window_manager.rs（日曆和便條視窗、位置、鎖定）、
                     popups.rs（事件編輯視窗、事件總覽、hover 浮窗和提示框）、tray.rs、
@@ -109,13 +116,16 @@ scripts/            measure-mem.sh ＋ memreport.swift（macOS）、measure-mem.
 doc/                project.md、handoff.md（給 AI 看），每份都附 .zh-TW.md 中文版
 docs/               計畫書、Windows 編譯步驟、入門教學
 .claude/            settings.json ＋ hooks/check-docs.sh（Stop hook，見 CLAUDE.md）
+.gitattributes      讓 git 原封不動保存政府公布的假日檔案
 ```
+
+release 版一發生 panic 就會整個結束（`panic = "abort"`），所以讀取抓來的檔案的程式碼要回傳錯誤，絕不能 panic。
 
 外掛：single-instance、autostart、opener、dialog，加上 Tauri 內建的系統匣圖示。視窗位置存在我們自己的資料檔，不用 window-state 外掛。
 
 **錯誤紀錄。** Rust 的錯誤（`log_error!`）和網頁的錯誤都寫進 `deskpebble.log`（macOS `~/Library/Logs/com.deskpebble.desktop/`，Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`）。超過 256 KB 就重新開始。release 版沒有主控台。建立事件編輯視窗或 hover 浮窗超過 5 秒還沒完成時，紀錄檔會寫下停在哪一步（`stall.rs`）。
 
-**資源。** 事件驅動，不輪詢：唯一的計時器是換日檢查，最多每小時一次。閒置時沒有動畫。不載入網路資源（CSP `default-src 'self'`）。release 版以縮小體積為目標最佳化。
+**資源。** 事件驅動，不輪詢：唯一的計時器是換日檢查，最多每小時一次。閒置時沒有動畫。不載入網路資源（CSP `default-src 'self'`）。唯一的例外，是 2026-12-26 為國定假日同意的：只有 Rust（頁面不行）可以連 `data.gov.tw`、`www.dgpa.gov.tw` 和 `www8.cao.go.jp`，而且只在使用者按「立即更新」，或到了 11、12 月的更新日時。只有 `holidays/source.rs` 會連網，用的是系統內建的 `curl`（只用 https、不轉址）。release 版以縮小體積為目標最佳化。
 macOS 的目標（日曆 ＋ 5 張便條、閒置）：所有程序加總記憶體 ≤ 110 MB、CPU ≈ 0%（≤ 0.1%）、2 秒內顯示所有視窗、24 小時沒有持續成長。Windows：記錄數字；記憶體超過 250 MB 再處理。
 
 **參數：** `--quit`（結束執行中的那一份，然後自己也結束；沒有程式在執行時不會開任何視窗）。
@@ -132,6 +142,7 @@ npm test                                # 前端測試
 cd src-tauri && cargo test && cd ..     # Rust 測試
 npm run tauri build -- --bundles app    # macOS：做出 DeskPebble.app
 npm run tauri build -- --bundles nsis   # Windows：做出安裝檔
+npm run tauri build -- --no-bundle      # Windows：只做出 deskpebble.exe（不安裝直接使用）
 scripts/measure-mem.sh deskpebble 60    # macOS：量 60 秒的記憶體和 CPU
 ```
 

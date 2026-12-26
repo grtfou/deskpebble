@@ -27,8 +27,9 @@ Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no sig
 - Text not yet saved in the event editor: closing it, or going to another day or event, first asks in a bar at the bottom (save, discard, keep editing).
 - Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave, with a red line at the bottom while saving fails (over 100,000 characters, or the file cannot be written); asks before deleting.
 - Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login; "About" (DeskPebble's icon, name, version, build date; only in the tray icon's menu). No settings window.
+- Public holidays of Taiwan and Japan (phase 9 in docs/implementation-plan.md): days off only, a red (Taiwan) or blue (Japan) line under the day number, a red number too for Taiwan; the name in the hover popup; years not announced yet are worked out by the rules, up to 2050; "國定假日" in the menu with a switch per country and "立即更新" (Update now), which says in a system dialog what went wrong when it fails.
 
-Not in v1: lunar calendar, public holidays, light/dark themes, sync, italics/underline/lists in notes.
+Not in v1: lunar calendar, light/dark themes, sync, italics/underline/lists in notes.
 Candidates for v2: monthly and weekly recurring events, reminders, `.ics` import and export.
 
 ## Rules
@@ -72,12 +73,13 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 
 **Data flow.** Rust holds the only copy of the data (`state.rs`). Pages read and write it through Tauri commands (`src/shared/api.ts` → `commands.rs`) and never touch files. After a change, Rust emits an event so the affected windows redraw. What the user typed (events, note text) goes through `AppState::try_update`: if the file cannot be written, the change is undone and the page gets the error.
 
-**Data files.** In the app data folder (macOS `~/Library/Application Support/com.deskpebble.desktop/`, Windows `%APPDATA%\com.deskpebble.desktop\`): `events.json`, `notes.json`, `settings.json`, each with a `schemaVersion` and an upgrade path.
+**Data files.** In the app data folder (macOS `~/Library/Application Support/com.deskpebble.desktop/`, Windows `%APPDATA%\com.deskpebble.desktop\`): `events.json`, `notes.json`, `settings.json`, `holidays.json` (public holidays fetched from the governments; without it, the built-in ones are used), each with a `schemaVersion` and an upgrade path.
 - Writes go to `*.tmp`, are flushed to disk, then renamed over the file (on Windows the rename is retried for up to 0.2 s).
 - Before the first write after each launch, the file is copied to `*.bak`. A file that cannot be read is kept as `*.broken-<time>`, and the `.bak` is used.
 - Positions: `x`, `y` in physical pixels; `width`, `height` in logical pixels. Dates are local date strings, with no time zones.
 - `events.json` is at version 3: version 2 added `category` (a category id, or `null`), version 3 `endDate` (last day, or `null`) and `repeat` (`"yearly"`, or `null`); `date` is the first day. Older files are upgraded when read. An older DeskPebble refuses a newer file (it keeps it as `*.broken-<time>` and uses the `.bak`).
 - Only `occurrences.rs` works out on which days an event shows; the calendar, the editor's list and the popup all ask it.
+- Only `holidays/` knows which days are public holidays: for each country and year, fetched data, else the official files built into the app (2026 and 2027, `holidays/data/`), else the rules of the law (`rules.rs`, up to 2050). Holidays are never put into `events.json`.
 - A window whose title bar is off every screen (for example, an unplugged monitor) moves back to the main screen at launch and on "Show all".
 
 **Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, the escapes `\*`, `\[`, `\]`, `\\`, and `https\://…` for a URL that is not a link (after "移除連結", Remove link; `<span data-plain-url>` in the editor). The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
@@ -86,6 +88,7 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 - macOS (`macos.rs`): Accessory app (no Dock, no Cmd+Tab); window level just above the desktop icons; shown on every Space and not pushed away by Mission Control. Mouse events skip the input method unless text is being composed (this fixed multi-second selection lag with a 1000 Hz mouse and a third-party input method). An extra mouse-tracking area keeps hover working while the app is in the background. Transparent windows need `macOSPrivateApi`. The app has its own menu (`tray::app_menu`), which never shows but gives the windows their shortcuts (⌘Q quits like the tray menu, ⌘W, the editing keys).
 - Windows (`win.rs`, built and checked on Windows 10 on 2026-12-18): `WS_EX_TOOLWINDOW` (no taskbar, no Alt+Tab); owner set to the desktop window (Progman) so Win+D does not hide the windows, set again after Explorer restarts; a fallback that shows the windows again when the desktop comes to the front; WebView2 low-memory mode while a window is not focused.
 - Windows installer (`windows/hooks.nsh`): before copying files (and before uninstalling), it starts the installed copy with `--quit`, which quits the running one as the menu does, and waits for it (5 s at most, then 3 s for WebView2). Otherwise the installer's own check makes the running copy exit at once, without saving the notes' last half second.
+- Windows without installing (the user's choice, 2026-12-22): the same `deskpebble.exe`, built with `--no-bundle` and copied to any folder. No code of its own: the data stays in `%APPDATA%`, shared with an installed copy. Keeping the data next to the program was considered and not chosen.
 
 **Source layout**
 
@@ -94,9 +97,13 @@ src/                frontend, one folder per window: calendar/ note/ editor/ ove
 src/shared/         api.ts (commands), dates.ts (month grid, week numbers, ranges),
                     markdown.ts (note format), frame.ts (drag, resize, lock UI),
                     categories.ts (event categories: names, colors, SVG badges),
+                    holidays.ts (marks and texts of public holidays),
                     errors.ts, theme.css
 src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input checks),
                     occurrences.rs (days an event shows on, overview order),
+                    holidays/ (public holidays: mod.rs which days, when to update;
+                    rules.rs the law, table 2026–2050; source.rs fetching and checking;
+                    data/ the official files, data/test/ for tests only),
                     state.rs (data in memory), store.rs (JSON files), commands.rs,
                     window_manager.rs (calendar and note windows, positions, lock),
                     popups.rs (event editor, event overview, hover popup and toast), tray.rs,
@@ -109,13 +116,16 @@ scripts/            measure-mem.sh + memreport.swift (macOS), measure-mem.ps1 (W
 doc/                project.md, handoff.md (for AI agents), each with a .zh-TW.md copy
 docs/               plan, Windows build steps, beginner guides
 .claude/            settings.json + hooks/check-docs.sh (Stop hook, see CLAUDE.md)
+.gitattributes      git keeps the official holiday files byte for byte
 ```
+
+Release builds stop at the first panic (`panic = "abort"`), so code that reads fetched files must return errors, never panic.
 
 Plugins: single-instance, autostart, opener, dialog, plus Tauri's built-in tray icon. Window positions are kept in our own data files, not in a window-state plugin.
 
 **Errors.** Rust errors (`log_error!`) and page errors go to `deskpebble.log` (macOS `~/Library/Logs/com.deskpebble.desktop/`, Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`). The log starts over past 256 KB. Release builds have no console. If building the editor or the hover popup is not done after 5 s, the log says at which step it stopped (`stall.rs`).
 
-**Resources.** Event-driven, no polling: the only timer is the day-change check, at most once an hour. No idle animations. No network resources (CSP `default-src 'self'`). Release builds are optimized for size.
+**Resources.** Event-driven, no polling: the only timer is the day-change check, at most once an hour. No idle animations. No network resources (CSP `default-src 'self'`). One exception, agreed on 2026-12-26 for the holidays: Rust, never the pages, may fetch from `data.gov.tw`, `www.dgpa.gov.tw` and `www8.cao.go.jp`, and only when the user chooses "立即更新" or an update day in November or December has come. `holidays/source.rs` is the only place that does, through the system's own `curl` (https only, no redirects). Release builds are optimized for size.
 Targets on macOS, calendar + 5 notes, idle: memory ≤ 110 MB for all processes together, CPU ≈ 0% (≤ 0.1%), all windows shown within 2 s, no growth over 24 hours. Windows: record the numbers; act if memory is above 250 MB.
 
 **Flags:** `--quit` (quits the running copy, then exits; opens nothing when none runs).
@@ -132,6 +142,7 @@ npm test                                # frontend tests
 cd src-tauri && cargo test && cd ..     # Rust tests
 npm run tauri build -- --bundles app    # macOS: DeskPebble.app
 npm run tauri build -- --bundles nsis   # Windows: installer
+npm run tauri build -- --no-bundle      # Windows: only deskpebble.exe (use without installing)
 scripts/measure-mem.sh deskpebble 60    # macOS: memory and CPU over 60 s
 ```
 

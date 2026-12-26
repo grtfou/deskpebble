@@ -51,7 +51,21 @@ npm run tauri build -- --bundles nsis
 - 安裝檔：`src-tauri\target\release\bundle\nsis\DeskPebble_0.5.0_x64-setup.exe`。
 - 可以在 DeskPebble 執行中直接安裝：安裝程式會先結束它。只有執行中的是 2026-12-22 以前的版本時，請自己先從選單選「結束 DeskPebble」，否則新版第一次點日期時可能會卡住。
 - 蓋過版本號碼較舊的版本（例如 0.1.0）時，安裝程式會先出現一頁，預先選好「Uninstall before installing」（先解除安裝）。請改選「Do not uninstall」（不要解除安裝）：解除安裝會關掉「開機時啟動」，而且那裡刪除程式資料的勾選框會刪掉事件和便條。
-- 不想安裝的話，也可以直接執行 `src-tauri\target\release\deskpebble.exe`。
+
+### 不安裝，直接使用
+
+只要程式、不要安裝檔的話，把最後一行指令換成：
+
+```
+npm run tauri build -- --no-bundle
+```
+
+- 結果：`src-tauri\target\release\deskpebble.exe`。只有這一個檔案，旁邊不需要其他檔案。請複製到自己的資料夾（例如 `C:\DeskPebble`）再執行：執行中的檔案，下次編譯時換不掉。
+- 它和安裝版是同一個程式，用同一份資料（第 5 節），第一次啟動時會自動建立。兩個一次只能執行一個。
+- 更新：從選單結束 DeskPebble、編譯、用新檔案蓋掉舊檔案。
+- 安裝程式會做的事要自己處理：電腦裡要已經有 WebView2；開始選單裡沒有 DeskPebble；沒有解除安裝程式（刪除檔案前，先關掉「開機時啟動」）。
+- 「開機時啟動」記的是程式的完整路徑：搬動之後，請把這個選項關掉再打開。
+- 詳細步驟，以及怎麼從安裝版換過來：[新手教學](guide/build-windows.zh-TW.md#不安裝直接使用-deskpebble)。
 
 ## 4. 測試
 

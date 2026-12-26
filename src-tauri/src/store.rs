@@ -371,6 +371,7 @@ mod tests {
         assert!(settings.locked);
         assert_eq!(settings.note_opacity, 0.9);
         assert_eq!(settings.calendar.opacity, 0.8);
+        assert!(settings.holidays.taiwan && settings.holidays.japan, "a file from before there were any");
 
         // A partial calendar entry keeps the rest of its defaults.
         fs::write(dir.join("settings.json"), r#"{"calendar":{"opacity":0.5}}"#).unwrap();

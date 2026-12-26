@@ -4,7 +4,7 @@ English | [繁體中文](build-windows.zh-TW.md)
 
 This guide takes you step by step through making DeskPebble on Windows 10.
 
-"Building" means turning the code (text written for people to read) into a program the computer can run directly. Follow along, and at the end you'll have a DeskPebble **installer**: double-click it to install DeskPebble on your computer.
+"Building" means turning the code (text written for people to read) into a program the computer can run directly. Follow along, and at the end you'll have a DeskPebble **installer**: double-click it to install DeskPebble on your computer. If you'd rather not install anything, you can also make just the program file and open it directly: see "[Use DeskPebble without installing](#use-deskpebble-without-installing)".
 
 > **Note**: the Windows version of DeskPebble is still being tested. If you run into problems building or using it, report them as described in "[If something goes wrong](#if-something-goes-wrong)" at the end. If you'd like to help with full testing, see the [Windows test checklist](../windows-build.md).
 
@@ -21,6 +21,7 @@ This guide takes you step by step through making DeskPebble on Windows 10.
 - [Step 8: Check that the code works (optional)](#step-8-check-that-the-code-works-optional)
 - [Step 9: Build](#step-9-build)
 - [Step 10: Install DeskPebble](#step-10-install-deskpebble)
+- [Use DeskPebble without installing](#use-deskpebble-without-installing)
 - [Updating to a new version later](#updating-to-a-new-version-later)
 - [If something goes wrong](#if-something-goes-wrong)
 
@@ -252,6 +253,8 @@ DeskPebble comes with "automatic checks" that confirm the code works on your com
 
 ## Step 9: Build
 
+> **Don't want to install it?** Skip steps 9 and 10, and go to "[Use DeskPebble without installing](#use-deskpebble-without-installing)".
+
 Time to make DeskPebble! Run:
 
 ```
@@ -295,7 +298,80 @@ Next, read the [user guide](using.md) to learn how to use DeskPebble.
 
 ---
 
+## Use DeskPebble without installing
+
+This way replaces steps 9 and 10: you make only the program file, `deskpebble.exe`, put it in a folder of your own and open it from there. Do steps 1–8 first.
+
+**Make it and open it**
+
+1. If DeskPebble is running, quit it: click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
+2. In the `C:\dev\deskpebble` folder, run:
+
+   ```
+   npm run tauri build -- --no-bundle
+   ```
+
+   The first time takes about **5–15 minutes**. When it's done, there is a line that starts with ``Finished `release` profile``, and no error after it.
+
+3. Make a folder to keep the program in. We'll use `C:\DeskPebble`:
+
+   ```
+   mkdir C:\DeskPebble
+   ```
+
+4. Copy the program into it:
+
+   ```
+   copy /Y src-tauri\target\release\deskpebble.exe C:\DeskPebble\
+   ```
+
+   "1 file(s) copied." means it worked.
+
+5. Open the folder:
+
+   ```
+   start C:\DeskPebble
+   ```
+
+6. Double-click **deskpebble**. When the dark calendar appears, it worked! 🎉
+7. To open DeskPebble when the computer starts, click the icon → "**開機時啟動**" (Start at login).
+
+> **Tip**: this way adds nothing to the Start menu. For a quick way to open it, right-click **deskpebble** → "Send to" → "Desktop (create shortcut)".
+
+**Where your data is**
+
+Not next to the program, but in `%APPDATA%\com.deskpebble.desktop\`, the same place the installed DeskPebble uses. DeskPebble makes this folder by itself the first time it opens, also on a new computer. So:
+
+- Replacing `deskpebble.exe` with a newer one does not touch your events and notes.
+- **Copying only `deskpebble.exe` to another computer does not bring your events and notes along**: DeskPebble starts empty there. To bring them, also copy the data folder, as described in [Where your data is kept](using.md#11-where-your-data-is-kept).
+
+**Things to watch out for**
+
+- **Don't open the copy inside `src-tauri\target`** for everyday use. The next build has to replace that file, and can't while it is running.
+- **After moving or renaming the folder**, "開機時啟動" (Start at login) still looks for the old place, and DeskPebble won't open at startup. Open it from the new place, then click "開機時啟動" twice: once to turn it off, once to turn it on.
+- **WebView2 is not installed for you.** DeskPebble needs this Microsoft component to draw its windows. Windows 10 usually has it already, but if nothing appears when you open DeskPebble, get the "Evergreen Bootstrapper" from <https://developer.microsoft.com/microsoft-edge/webview2/>, install it and try again.
+- **On another computer**, you only need to copy `deskpebble.exe`; the tools from steps 1–4 are not needed there. It has to be 64-bit Windows 10 as well.
+- **Don't go back to an older version.** An older DeskPebble may not be able to read data that a newer one has saved.
+
+**If you installed DeskPebble before**
+
+The two use the same data, so your events and notes are still there. Only one can run at a time, so it is best to keep just one:
+
+1. Quit DeskPebble from its menu.
+2. Open Settings → Apps, find DeskPebble and click "Uninstall". **Don't check** the box about deleting the application data: your events and notes would be gone.
+3. Open `C:\DeskPebble\deskpebble.exe`. Uninstalling turned off "開機時啟動" (Start at login), so turn it on again if you want it.
+
+**To remove it**
+
+1. Turn off "開機時啟動" (Start at login) first, then quit DeskPebble.
+2. Delete the `C:\DeskPebble` folder.
+3. Your events and notes stay in `%APPDATA%\com.deskpebble.desktop\`. Delete that folder too only if you don't want them any more.
+
+---
+
 ## Updating to a new version later
+
+**If you installed DeskPebble (step 10):**
 
 1. First quit the running DeskPebble: click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
 2. In Command Prompt, run these one line at a time:
@@ -319,6 +395,33 @@ Next, read the [user guide](using.md) to learn how to use DeskPebble.
 3. Follow [step 10](#step-10-install-deskpebble) to install the new installer again. Your events and notes won't be lost, because they are kept somewhere else.
 4. If the installer says an older version is installed (for example, when going from 0.1.0 to 0.5.0), choose "**Do not uninstall**" and click **Next**. "Uninstall before installing" is chosen at first, but it would turn off "開機時啟動" (Start at login). If you do end up in the uninstaller, **don't check** the box about deleting the application data: your events and notes would be gone.
 
+**If you use it without installing:**
+
+1. First quit the running DeskPebble: click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
+2. In Command Prompt, run these one line at a time:
+
+   ```
+   cd /d C:\dev\deskpebble
+   ```
+
+   ```
+   git pull
+   ```
+
+   ```
+   npm ci
+   ```
+
+   ```
+   npm run tauri build -- --no-bundle
+   ```
+
+   ```
+   copy /Y src-tauri\target\release\deskpebble.exe C:\DeskPebble\
+   ```
+
+3. Open `C:\DeskPebble\deskpebble.exe` again. Your events and notes are still there. "About" in the icon's menu shows the version and the build date, so you can check that it is the new one.
+
 ---
 
 ## If something goes wrong
@@ -332,7 +435,8 @@ Next, read the [user guide](using.md) to learn how to use DeskPebble.
 | A line with `could not find` and `Cargo.toml`, or `Could not read package.json` | You're not in the right folder | Run `cd /d C:\dev\deskpebble` first, then try again. |
 | `fatal: destination path 'deskpebble' already exists` | The code was already downloaded | No need to download it again. Run `cd /d C:\dev\deskpebble` and continue with the next step. |
 | The download stops halfway, or you see words like `network` or `timed out` | The internet connection is unstable | Check your connection, then run the same command again. |
-| "Windows protected your PC" appears during installation | Windows doesn't recognize a program you built yourself | Click "**More info**", then "**Run anyway**". |
+| `The process cannot access the file because it is being used by another process.` (when copying `deskpebble.exe`) | DeskPebble is still running | Click the icon → "**結束 DeskPebble**" (Quit DeskPebble), then run the `copy` command again. |
+| "Windows protected your PC" appears when you install or open DeskPebble | Windows doesn't recognize a program you built yourself | Click "**More info**", then "**Run anyway**". |
 
 If you still can't solve it:
 

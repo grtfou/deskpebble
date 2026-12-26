@@ -24,6 +24,27 @@
   margin-bottom: 3px;
 }
 
+/* A public holiday: the country in the colour of its line on the calendar. */
+.hol {
+  font-weight: 700;
+}
+
+.hol-country {
+  margin-right: 0.6em;
+}
+
+.hol.taiwan .hol-country {
+  color: #ff8a80;
+}
+
+.hol.japan .hol-country {
+  color: #8dbfff;
+}
+
+#holidays:not(:empty) + #list:not(:empty) {
+  margin-top: 4px;
+}
+
 .ev + .ev {
   margin-top: 4px;
 }
