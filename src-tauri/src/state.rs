@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use crate::applog::log_error;
+use crate::holidays::HolidaysFile;
 use crate::model::{EventsFile, NotesFile, Settings};
 use crate::store::{Document, Loaded, Store};
 
@@ -13,6 +14,7 @@ pub struct AppState {
     pub events: Mutex<EventsFile>,
     pub notes: Mutex<NotesFile>,
     pub settings: Mutex<Settings>,
+    pub holidays: Mutex<HolidaysFile>,
 }
 
 impl AppState {
@@ -21,7 +23,14 @@ impl AppState {
         let events = load_logged::<EventsFile>(&store);
         let notes = load_logged::<NotesFile>(&store);
         let settings = load_logged::<Settings>(&store);
-        Ok(Self { store, events: Mutex::new(events), notes: Mutex::new(notes), settings: Mutex::new(settings) })
+        let holidays = load_logged::<HolidaysFile>(&store);
+        Ok(Self {
+            store,
+            events: Mutex::new(events),
+            notes: Mutex::new(notes),
+            settings: Mutex::new(settings),
+            holidays: Mutex::new(holidays),
+        })
     }
 
     /// Changes the data under its lock and writes the file.

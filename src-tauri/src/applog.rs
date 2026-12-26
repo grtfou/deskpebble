@@ -23,6 +23,11 @@ pub fn init(dir: PathBuf) {
     let _ = FILE.set(dir.join("deskpebble.log"));
 }
 
+/// Where the log file is, to show the user.
+pub fn path_text() -> String {
+    FILE.get().map(|path| path.display().to_string()).unwrap_or_else(|| "deskpebble.log".into())
+}
+
 /// One line: time, where it came from (a window label, or "app"), message.
 pub fn write(source: &str, message: &str) {
     eprintln!("DeskPebble [{source}] {message}");

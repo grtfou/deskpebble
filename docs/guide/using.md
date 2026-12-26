@@ -26,7 +26,7 @@ Don't have DeskPebble yet? First follow [Build on a Mac](build-mac.md) or [Build
 ## 1. Open DeskPebble
 
 - **Mac**: open the Applications folder and double-click **DeskPebble**.
-- **Windows**: click Start in the bottom-left corner, find **DeskPebble** and click it.
+- **Windows**: click Start in the bottom-left corner, find **DeskPebble** and click it. If you [use it without installing](build-windows.md#use-deskpebble-without-installing), double-click **deskpebble** in the folder where you put it (such as `C:\DeskPebble`).
 
 The first time you open it, a dark calendar appears in the top-left corner of the screen.
 
@@ -51,6 +51,7 @@ Click the icon and this menu appears (the app shows the Chinese labels; the Engl
 隱藏全部                    Hide all
 日曆背景不透明度  ▸          Calendar background opacity
 便條背景不透明度  ▸          Note background opacity
+國定假日  ▸                  Public holidays
 ──────────────────
 About                       Name, version and build date
 開機時啟動                  Start at login
@@ -118,6 +119,30 @@ DeskPebble remembers where each window is and how big it is, so next time it ope
 - **Dates with events** have a small mark. Rest the mouse on one for a moment, and that day's events pop up next to it.
   - If the events have no category, the mark is a small dot under the date.
   - If an event has a category, a small round badge of that category sits in the top-right corner of the date. A "**+**" under the badge means the day also has events of other categories; rest the mouse there to see them all.
+- **Public holidays** of Taiwan and Japan have a line under the date (next part).
+
+### Public holidays
+
+The calendar marks the days off of Taiwan and Japan:
+
+| Mark | Meaning |
+|---|---|
+| Red line and a red date | A day off in Taiwan, make-up days (補假) included |
+| Blue line | A holiday in Japan |
+| A line half red, half blue | Both |
+
+- Rest the mouse on the date to see the name of the holiday.
+- **（推算）** (worked out) behind a name means: the government has not announced that year yet, so DeskPebble worked the day out from the law. It may still change. This goes up to 2050.
+- **Show only one country, or none**: click the icon → "**國定假日**" (Public holidays), then click "**台灣**" (Taiwan) or "**日本**" (Japan) to turn it off or on.
+
+**Updating the holidays**
+
+- DeskPebble gets next year's holidays by itself, from the governments' websites, on a few days in November and December.
+- To do it now: click the icon → "**國定假日**" → "**立即更新**" (Update now). A message on the calendar tells you when it is done.
+- If a window "**國定假日更新失敗**" (Updating the holidays failed) appears, it says why:
+  - The website can't be reached: check your internet connection and try again later.
+  - The government's data looks different from before: DeskPebble probably needs a new version. Tell the person who looks after your DeskPebble what the window says.
+  - Either way, the calendar keeps the holidays it had.
 
 ## 5. Write down events
 
@@ -265,6 +290,8 @@ Click the icon → "**開機時啟動**" (Start at login). When a check mark app
 
 > **Mac tip**: open DeskPebble from the Applications folder first, then turn on this option. When the computer starts, the DeskPebble that opens is "the copy that turned this option on".
 
+> **Windows tip**: if you use DeskPebble without installing and later move it to another folder, open it from the new place and click this option twice (off, then on again).
+
 ## 10. Quit DeskPebble
 
 Click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
@@ -274,6 +301,8 @@ DeskPebble saves your notes first, then quits.
 ## 11. Where your data is kept
 
 Events, notes and settings are all kept on your own computer. **Nothing is uploaded to the internet.**
+
+DeskPebble goes online for one thing only: to download the lists of public holidays from the websites of the governments of Taiwan and Japan ([section 4](#public-holidays)). It sends nothing about you.
 
 | Computer | Folder |
 |---|---|
@@ -286,7 +315,8 @@ The folder holds these files:
 |---|---|
 | `events.json` | Events |
 | `notes.json` | Notes |
-| `settings.json` | Window positions, opacity, whether it is locked |
+| `settings.json` | Window positions, opacity, whether it is locked, whose holidays are shown |
+| `holidays.json` | Public holidays downloaded from the governments |
 | `*.json.bak` | Backups DeskPebble makes by itself |
 
 **Open this folder**
@@ -299,7 +329,7 @@ The folder holds these files:
   1. Press **Win + R** (Win is the key with the Windows logo).
   2. Paste `%APPDATA%\com.deskpebble.desktop` and press Enter.
 
-> When you first open DeskPebble and haven't added or moved anything yet, this folder may not exist. This is normal.
+> DeskPebble makes this folder by itself the first time it opens. If you haven't added or moved anything yet, some of these files may not be there. This is normal.
 
 **Make your own backup**
 
@@ -319,5 +349,5 @@ These features don't exist yet:
 - Events that repeat automatically every week or month (every year works)
 - Pop-up reminders when the time comes
 - Syncing your data between two computers
-- The lunar calendar and public holidays
+- The lunar calendar
 - Italic, underline and bulleted lists in notes

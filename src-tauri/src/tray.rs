@@ -8,8 +8,9 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::applog::log_error;
+use crate::model::HolidaySettings;
 use crate::state::AppState;
-use crate::{desktop, model, popups, window_manager};
+use crate::{desktop, holidays, model, popups, window_manager};
 
 /// Opacity steps offered in the menu, in percent.
 const OPACITY_STEPS: [u32; 6] = [100, 90, 80, 70, 60, 50];
@@ -39,6 +40,13 @@ struct TrayMenu {
     autostart: CheckMenuItem<Wry>,
     calendar_opacity: Steps,
     note_opacity: Steps,
+    holidays: HolidayItems,
+}
+
+struct HolidayItems {
+    taiwan: CheckMenuItem<Wry>,
+    japan: CheckMenuItem<Wry>,
+    update: MenuItem<Wry>,
 }
 
 /// "日曆背景不透明度 ▸ 100%（不透明） 90% … 50%"
@@ -54,6 +62,29 @@ fn opacity_menu(app: &AppHandle, which: Opacity, label: &str, current: f64) -> t
     let items: Vec<&dyn IsMenuItem<Wry>> = steps.iter().map(|(_, item)| item as &dyn IsMenuItem<Wry>).collect();
     let menu = Submenu::with_items(app, label, true, &items)?;
     Ok((menu, steps))
+}
+
+/// "國定假日 ▸ ✓ 台灣  ✓ 日本 ── 立即更新"
+fn holiday_menu(app: &AppHandle, show: HolidaySettings) -> tauri::Result<(Submenu<Wry>, HolidayItems)> {
+    let (text, enabled) = update_text();
+    let items = HolidayItems {
+        taiwan: CheckMenuItem::with_id(app, "tray:holidays:taiwan", "台灣", true, show.taiwan, None::<&str>)?,
+        japan: CheckMenuItem::with_id(app, "tray:holidays:japan", "日本", true, show.japan, None::<&str>)?,
+        update: MenuItem::with_id(app, "tray:holidays:update", text, enabled, None::<&str>)?,
+    };
+    let menu = Submenu::with_items(
+        app,
+        "國定假日",
+        true,
+        &[&items.taiwan, &items.japan, &PredefinedMenuItem::separator(app)?, &items.update],
+    )?;
+    Ok((menu, items))
+}
+
+/// Text of the update item, and whether it can be chosen: not while an
+/// update runs.
+fn update_text() -> (&'static str, bool) {
+    if holidays::is_updating() { ("更新中…", false) } else { ("立即更新", true) }
 }
 
 /// Menu bar (macOS) / notification area (Windows) icon and menu.
@@ -82,10 +113,10 @@ pub fn show_calendar_menu(app: &AppHandle, calendar: &WebviewWindow) -> tauri::R
 /// The tray menu, with its items set from the current state. Only the tray
 /// icon's own menu has "About".
 fn build_menu(app: &AppHandle, with_about: bool) -> tauri::Result<(Menu<Wry>, TrayMenu)> {
-    let (locked, calendar_opacity, note_opacity) = {
+    let (locked, calendar_opacity, note_opacity, show_holidays) = {
         let state = app.state::<AppState>();
         let settings = state.settings.lock().unwrap();
-        (settings.locked, settings.calendar.opacity, settings.note_opacity)
+        (settings.locked, settings.calendar.opacity, settings.note_opacity, settings.holidays)
     };
     let lock = CheckMenuItem::with_id(app, "tray:lock", "鎖定位置", true, locked, None::<&str>)?;
     let hidden_text = if window_manager::is_hidden() { "顯示全部" } else { "隱藏全部" };
@@ -94,6 +125,7 @@ fn build_menu(app: &AppHandle, with_about: bool) -> tauri::Result<(Menu<Wry>, Tr
     let autostart = CheckMenuItem::with_id(app, "tray:autostart", "開機時啟動", true, autostart_on, None::<&str>)?;
     let (calendar_menu, calendar_steps) = opacity_menu(app, Opacity::Calendar, "日曆背景不透明度", calendar_opacity)?;
     let (note_menu, note_steps) = opacity_menu(app, Opacity::Notes, "便條背景不透明度", note_opacity)?;
+    let (holiday_menu, holiday_items) = holiday_menu(app, show_holidays)?;
     let menu = Menu::with_items(
         app,
         &[
@@ -104,6 +136,7 @@ fn build_menu(app: &AppHandle, with_about: bool) -> tauri::Result<(Menu<Wry>, Tr
             &hidden,
             &calendar_menu,
             &note_menu,
+            &holiday_menu,
             &PredefinedMenuItem::separator(app)?,
         ],
     )?;
@@ -114,7 +147,15 @@ fn build_menu(app: &AppHandle, with_about: bool) -> tauri::Result<(Menu<Wry>, Tr
         &autostart,
         &MenuItem::with_id(app, "tray:quit", "結束 DeskPebble", true, None::<&str>)?,
     ])?;
-    Ok((menu, TrayMenu { lock, hidden, autostart, calendar_opacity: calendar_steps, note_opacity: note_steps }))
+    let items = TrayMenu {
+        lock,
+        hidden,
+        autostart,
+        calendar_opacity: calendar_steps,
+        note_opacity: note_steps,
+        holidays: holiday_items,
+    };
+    Ok((menu, items))
 }
 
 /// macOS: the app's own menu. It never shows (no Dock icon, no menu bar),
@@ -176,6 +217,9 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
             window_manager::set_locked(app, !locked);
         }
         "tray:hidden" => window_manager::set_hidden(app, !window_manager::is_hidden()),
+        "tray:holidays:taiwan" => switch_holidays(app, |show| show.taiwan = !show.taiwan),
+        "tray:holidays:japan" => switch_holidays(app, |show| show.japan = !show.japan),
+        "tray:holidays:update" => holidays::update(app, holidays::Why::UserAsked),
         "tray:about" => show_about(app),
         "tray:autostart" => toggle_autostart(app),
         "tray:quit" => quit(app),
@@ -201,6 +245,29 @@ pub fn show_locked(app: &AppHandle, locked: bool) {
 pub fn show_hidden(app: &AppHandle, hidden: bool) {
     if let Some(menu) = app.try_state::<TrayMenu>() {
         let _ = menu.hidden.set_text(if hidden { "顯示全部" } else { "隱藏全部" });
+    }
+}
+
+/// Shows or hides the holidays of a country.
+fn switch_holidays(app: &AppHandle, change: impl FnOnce(&mut HolidaySettings)) {
+    let state = app.state::<AppState>();
+    let show = state.update(&state.settings, |settings| {
+        change(&mut settings.holidays);
+        settings.holidays
+    });
+    if let Some(menu) = app.try_state::<TrayMenu>() {
+        let _ = menu.holidays.taiwan.set_checked(show.taiwan);
+        let _ = menu.holidays.japan.set_checked(show.japan);
+    }
+    let _ = app.emit("holidays-changed", ());
+}
+
+/// The update item reads "更新中…" and cannot be chosen while an update runs.
+pub fn show_holiday_update(app: &AppHandle) {
+    if let Some(menu) = app.try_state::<TrayMenu>() {
+        let (text, enabled) = update_text();
+        let _ = menu.holidays.update.set_text(text);
+        let _ = menu.holidays.update.set_enabled(enabled);
     }
 }
 

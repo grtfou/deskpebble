@@ -14,6 +14,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::holidays::{self, Holiday};
 use crate::occurrences::{self, Occurrence};
 use crate::stall::StallWatch;
 use crate::state::AppState;
@@ -177,6 +178,7 @@ pub struct CellRect {
 pub struct TooltipContent {
     seq: u64,
     date: String,
+    holidays: Vec<Holiday>,
     events: Vec<Occurrence>,
 }
 
@@ -187,8 +189,8 @@ pub struct ToastContent {
     text: String,
 }
 
-/// What the popup window shows: a day's events below a calendar cell, or
-/// a toast. The page tells them apart by `kind`.
+/// What the popup window shows: a day's holidays and events below a calendar
+/// cell, or a toast. The page tells them apart by `kind`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum PopupContent {
@@ -277,12 +279,11 @@ impl Tooltip {
 /// Flow: Rust sends the content → the page lays it out and reports its
 /// size (`place_tooltip`) → Rust sizes, places and shows the window.
 pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Result<()> {
-    let events = {
-        let state = app.state::<AppState>();
-        let file = state.events.lock().unwrap();
-        occurrences::between(&file.events, date, date)
-    };
-    if events.is_empty() {
+    let state = app.state::<AppState>();
+    let events = occurrences::between(&state.events.lock().unwrap().events, date, date);
+    let show = state.settings.lock().unwrap().holidays;
+    let holidays = holidays::between(&state.holidays.lock().unwrap(), show, date, date);
+    if events.is_empty() && holidays.is_empty() {
         hide_hover(app);
         return Ok(());
     }
@@ -298,7 +299,7 @@ pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Resul
     let date = date.to_string();
     let content = app
         .state::<Tooltip>()
-        .begin(|seq| PopupContent::Hover(TooltipContent { seq, date, events }), anchor);
+        .begin(|seq| PopupContent::Hover(TooltipContent { seq, date, holidays, events }), anchor);
     send_popup(app, content)
 }
 
@@ -531,7 +532,7 @@ mod tests {
     }
 
     fn hover(seq: u64) -> PopupContent {
-        PopupContent::Hover(TooltipContent { seq, date: "2026-12-21".into(), events: vec![] })
+        PopupContent::Hover(TooltipContent { seq, date: "2026-12-21".into(), holidays: vec![], events: vec![] })
     }
 
     #[test]

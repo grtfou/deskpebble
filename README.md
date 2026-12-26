@@ -36,6 +36,7 @@ npm test                                # frontend tests
 cd src-tauri && cargo test && cd ..     # Rust tests
 npm run tauri build -- --bundles app    # macOS: build DeskPebble.app
 npm run tauri build -- --bundles nsis   # Windows: build the installer
+npm run tauri build -- --no-bundle      # Windows: only deskpebble.exe, to use without installing
 ```
 
 Tech: Tauri 2 (Rust) + TypeScript + Vite, with no frontend framework.

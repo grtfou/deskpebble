@@ -51,7 +51,21 @@ npm run tauri build -- --bundles nsis
 - Installer: `src-tauri\target\release\bundle\nsis\DeskPebble_0.5.0_x64-setup.exe`.
 - Installing over a running DeskPebble is fine: the installer quits it first. Only if the running copy is from before 2026-12-22, quit it from its menu yourself ("結束 DeskPebble", Quit DeskPebble), or the new copy may hang on the first click on a date.
 - Over an older version number (such as 0.1.0), the installer first shows a page with "Uninstall before installing" chosen. Choose "Do not uninstall": uninstalling turns "開機時啟動" (Start at login) off, and its box for deleting the application data would delete the events and notes.
-- If you'd rather not install it, you can also run `src-tauri\target\release\deskpebble.exe` directly.
+
+### Without installing
+
+To get only the program, with no installer, replace the last command with:
+
+```
+npm run tauri build -- --no-bundle
+```
+
+- Result: `src-tauri\target\release\deskpebble.exe`. It is one file that needs nothing next to it. Copy it to a folder of its own (such as `C:\DeskPebble`) and run it there: the next build can't replace a copy that is running.
+- It is the same program as the installed one and uses the same data (section 5), which it creates on the first launch. Only one of the two can run at a time.
+- To update: quit DeskPebble from its menu, build, copy the new file over the old one.
+- What the installer would have done is up to you: WebView2 must already be there; no Start menu entry; no uninstaller (turn "開機時啟動", Start at login, off before deleting the file).
+- "開機時啟動" (Start at login) stores the full path of the program: after moving it, turn the option off and on again.
+- Step by step, with switching from the installed version: [beginner guide](guide/build-windows.md#use-deskpebble-without-installing).
 
 ## 4. Test
 

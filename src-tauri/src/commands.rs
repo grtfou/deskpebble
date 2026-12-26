@@ -5,6 +5,7 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem,
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::applog::{self, log_error};
+use crate::holidays::{self, Holiday};
 use crate::model::{self, Event, EventInput, Settings};
 use crate::state::AppState;
 use crate::occurrences::{self, Occurrence};
@@ -41,6 +42,19 @@ pub fn report_error(window: WebviewWindow, message: String) {
 #[tauri::command]
 pub fn list_events(state: State<AppState>, from: String, to: String) -> Vec<Occurrence> {
     occurrences::between(&state.events.lock().unwrap().events, &from, &to)
+}
+
+/// The public holidays from `from` to `to` (inclusive), by date.
+#[tauri::command]
+pub fn list_holidays(state: State<AppState>, from: String, to: String) -> Vec<Holiday> {
+    let show = state.settings.lock().unwrap().holidays;
+    holidays::between(&state.holidays.lock().unwrap(), show, &from, &to)
+}
+
+/// The calendar's page has loaded, or a new day has begun.
+#[tauri::command]
+pub fn day_started(app: AppHandle) {
+    holidays::day_started(&app);
 }
 
 /// Every event once, in the order of the overview.

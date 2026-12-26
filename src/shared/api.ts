@@ -31,6 +31,15 @@ export interface Occurrence extends EventItem {
   end: string;
 }
 
+/** Mirrors `holidays::Holiday`: a public holiday. */
+export interface Holiday {
+  date: string;
+  country: "taiwan" | "japan";
+  name: string;
+  /** Worked out by the rules; not announced yet. */
+  forecast: boolean;
+}
+
 export interface EventInput {
   id: string | null;
   date: string;
@@ -52,11 +61,12 @@ export interface CellRect {
 export interface TooltipContent {
   seq: number;
   date: string;
+  holidays: Holiday[];
   events: Occurrence[];
 }
 
 /** Mirrors `popups::PopupContent`: what the popup window shows, a day's
- *  events or a toast in the middle of the screen. */
+ *  holidays and events or a toast in the middle of the screen. */
 export type PopupContent =
   | ({ kind: "hover" } & TooltipContent)
   | { kind: "toast"; seq: number; text: string };
@@ -83,6 +93,11 @@ export const api = {
   showNoteMenu: (id: string, inLink: boolean) => invoke<void>("show_note_menu", { id, inLink }),
   openLink: (url: string) => invoke<void>("open_link", { url }),
   listEvents: (from: string, to: string) => invoke<Occurrence[]>("list_events", { from, to }),
+  /** Public holidays of the countries that are switched on, by date. */
+  listHolidays: (from: string, to: string) => invoke<Holiday[]>("list_holidays", { from, to }),
+  /** The calendar has loaded, or a new day has begun: on an update day, the
+   *  holidays are fetched. */
+  dayStarted: () => invoke<void>("day_started"),
   /** Every event once, in the order of the overview. */
   listAllEvents: () => invoke<EventItem[]>("list_all_events"),
   saveEvent: (event: EventInput) => invoke<EventItem>("save_event", { event }),

@@ -78,6 +78,11 @@
   opacity: 0.35;
 }
 
+/* A day off in Taiwan: a red number, like a Sunday. */
+.calendar .tw-off {
+  color: #ff8a80;
+}
+
 .calendar .today span {
   background: #d9473b;
   color: #fff;
@@ -107,6 +112,33 @@
 
 .calendar td.today.dot span::after {
   background: #fff;
+}
+
+/* A public holiday: a line at the bottom of the cell, red for Taiwan, blue
+   for Japan; half the line each when both have one. */
+.calendar .hol {
+  position: absolute;
+  bottom: 0;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  pointer-events: none;
+}
+
+.calendar .hol.tw {
+  background: #ff6f61;
+}
+
+.calendar .hol.jp {
+  background: #74b0ff;
+}
+
+.calendar .two-off .hol.tw {
+  right: 50%;
+}
+
+.calendar .two-off .hol.jp {
+  left: 50%;
 }
 
 /* A date with events of some category: the badge of the first one in the
