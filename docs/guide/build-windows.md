@@ -6,7 +6,7 @@ This guide takes you step by step through making DeskPebble on Windows 10.
 
 "Building" means turning the code (text written for people to read) into a program the computer can run directly. Follow along, and at the end you'll have a DeskPebble **installer**: double-click it to install DeskPebble on your computer. If you'd rather not install anything, you can also make just the program file and open it directly: see "[Use DeskPebble without installing](#use-deskpebble-without-installing)".
 
-> **Note**: the Windows version of DeskPebble is still being tested. If you run into problems building or using it, report them as described in "[If something goes wrong](#if-something-goes-wrong)" at the end. If you'd like to help with full testing, see the [Windows test checklist](../windows-build.md).
+> **Note**: the first version of DeskPebble works on Windows 10, but the newest features have not been tried there yet. If you run into problems building or using it, report them as described in "[If something goes wrong](#if-something-goes-wrong)" at the end. If you'd like to help with full testing, see the [Windows test checklist](../windows-build.md).
 
 ## Contents
 

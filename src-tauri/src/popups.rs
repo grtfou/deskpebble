@@ -12,8 +12,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::desktop;
 use crate::holidays::{self, Holiday};
 use crate::occurrences::{self, Occurrence};
 use crate::stall::StallWatch;
@@ -94,8 +95,8 @@ pub fn open_editor(app: &AppHandle, date: String, id: Option<String>) -> tauri::
         .visible(false)
         .build()?;
     watch.step("placing the window");
-    if let Some((x, y)) = position_beside(app, anchor, size) {
-        window.set_position(PhysicalPosition::new(x, y))?;
+    if let Some((corner, scale)) = position_beside(app, anchor, size) {
+        desktop::move_window(&window, corner, scale)?;
     }
     window.show()?;
     window.set_focus()?;
@@ -125,8 +126,8 @@ fn editor_title(date: &str) -> String {
 
 /// Where a window of inner size `size` goes beside the window `label`: on
 /// its right, or on its left when the right side of the screen has no
-/// room; kept inside the screen.
-fn position_beside(app: &AppHandle, label: &str, size: (f64, f64)) -> Option<(i32, i32)> {
+/// room; kept inside the screen. With the scale of that screen.
+fn position_beside(app: &AppHandle, label: &str, size: (f64, f64)) -> Option<((i32, i32), f64)> {
     let window = app.get_webview_window(label)?;
     let pos = window.outer_position().ok()?;
     let outer = window.outer_size().ok()?;
@@ -136,7 +137,7 @@ fn position_beside(app: &AppHandle, label: &str, size: (f64, f64)) -> Option<(i3
     let size = ((size.0 * scale) as i32, ((size.1 + TITLE_BAR) * scale) as i32);
     let gap = (10.0 * scale) as i32;
     let anchor = Anchor { x: pos.x, y: pos.y, width: outer.width as i32, height: outer.height as i32 };
-    Some(beside(&anchor, size, &area, gap))
+    Some((beside(&anchor, size, &area, gap), scale))
 }
 
 // ---------------------------------------------------------------- overview
@@ -156,8 +157,8 @@ pub fn open_overview(app: &AppHandle) -> tauri::Result<()> {
         .maximizable(false)
         .visible(false)
         .build()?;
-    if let Some((x, y)) = position_beside(app, CALENDAR, OVERVIEW_SIZE) {
-        window.set_position(PhysicalPosition::new(x, y))?;
+    if let Some((corner, scale)) = position_beside(app, CALENDAR, OVERVIEW_SIZE) {
+        desktop::move_window(&window, corner, scale)?;
     }
     window.show()?;
     window.set_focus()
@@ -213,21 +214,29 @@ const TOAST_FALLBACK: Duration = Duration::from_secs(3);
 
 /// Each show or hide gets a new number, so a late answer from the popup
 /// page about an older show is ignored. With the content goes where it is
-/// placed: the calendar cell (hover) or the window it is centered on (toast).
+/// placed.
 #[derive(Default)]
 pub struct Tooltip {
     seq: AtomicU64,
-    current: Mutex<Option<(PopupContent, Anchor)>>,
+    current: Mutex<Option<(PopupContent, Place)>>,
+}
+
+/// The calendar cell (hover) or the window to be centered on (toast), and
+/// the screen it is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Place {
+    anchor: Anchor,
+    screen: Screen,
 }
 
 impl Tooltip {
     /// Makes the next show current; `make` gets its number.
-    fn begin(&self, make: impl FnOnce(u64) -> PopupContent, anchor: Anchor) -> PopupContent {
+    fn begin(&self, make: impl FnOnce(u64) -> PopupContent, place: Place) -> PopupContent {
         // Locked before counting: of two shows at once, the later number stays.
         let mut current = self.current.lock().unwrap();
         let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
         let content = make(seq);
-        *current = Some((content.clone(), anchor));
+        *current = Some((content.clone(), place));
         content
     }
 
@@ -262,10 +271,10 @@ impl Tooltip {
     }
 
     /// Where show number `seq` goes, if it is still current.
-    fn placement(&self, seq: u64) -> Option<(bool, Anchor)> {
+    fn placement(&self, seq: u64) -> Option<(bool, Place)> {
         match &*self.current.lock().unwrap() {
-            Some((content, anchor)) if content.seq() == seq => {
-                Some((matches!(content, PopupContent::Toast(_)), *anchor))
+            Some((content, place)) if content.seq() == seq => {
+                Some((matches!(content, PopupContent::Toast(_)), *place))
             }
             _ => None,
         }
@@ -296,10 +305,11 @@ pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Resul
         width: (cell.width * scale) as i32,
         height: (cell.height * scale) as i32,
     };
+    let Some(screen) = screen_of(&calendar, &anchor)? else { return Ok(()) };
     let date = date.to_string();
     let content = app
         .state::<Tooltip>()
-        .begin(|seq| PopupContent::Hover(TooltipContent { seq, date, holidays, events }), anchor);
+        .begin(|seq| PopupContent::Hover(TooltipContent { seq, date, holidays, events }), Place { anchor, screen });
     send_popup(app, content)
 }
 
@@ -308,9 +318,11 @@ pub fn show_tooltip(app: &AppHandle, date: &str, cell: CellRect) -> tauri::Resul
 /// and the page hides it when it has faded out (`toast_done`).
 pub fn show_toast(app: &AppHandle, caller: &WebviewWindow, text: &str) -> tauri::Result<()> {
     let (pos, size) = (caller.inner_position()?, caller.inner_size()?);
-    let window = Anchor { x: pos.x, y: pos.y, width: size.width as i32, height: size.height as i32 };
+    let anchor = Anchor { x: pos.x, y: pos.y, width: size.width as i32, height: size.height as i32 };
+    let Some(screen) = screen_of(caller, &anchor)? else { return Ok(()) };
     let text = text.to_string();
-    let content = app.state::<Tooltip>().begin(|seq| PopupContent::Toast(ToastContent { seq, text }), window);
+    let content =
+        app.state::<Tooltip>().begin(|seq| PopupContent::Toast(ToastContent { seq, text }), Place { anchor, screen });
     send_popup(app, content)
 }
 
@@ -345,7 +357,7 @@ fn send_popup(app: &AppHandle, content: PopupContent) -> tauri::Result<()> {
     // Clicks and hovering go through to whatever is below.
     window.set_ignore_cursor_events(true)?;
     // Windows: not in the taskbar or Alt+Tab.
-    crate::desktop::make_tool_window(&window);
+    desktop::make_tool_window(&window);
     watch.until_main_thread_is_free(&window);
     Ok(())
 }
@@ -358,26 +370,19 @@ pub fn tooltip_ready(app: &AppHandle) -> Option<PopupContent> {
 /// The page laid out show number `seq` at `width` × `height` CSS px.
 pub fn place_tooltip(app: &AppHandle, seq: u64, width: f64, height: f64) -> tauri::Result<()> {
     let tooltip = app.state::<Tooltip>();
-    let Some((toast, anchor)) = tooltip.placement(seq) else { return Ok(()) };
-    let Some(window) = app.get_webview_window(TOOLTIP) else { return Ok(()) };
-    let center = (anchor.x + anchor.width / 2, anchor.y + anchor.height / 2);
-    let monitors = app.available_monitors()?;
-    let Some(monitor) = monitors
-        .iter()
-        .find(|m| Area::of(m).contains(center))
-        .or(monitors.first())
-    else {
+    let Some((toast, Place { anchor, screen: Screen { area, scale, .. } })) = tooltip.placement(seq) else {
         return Ok(());
     };
-    let scale = monitor.scale_factor();
+    let Some(window) = app.get_webview_window(TOOLTIP) else { return Ok(()) };
     let size = ((width * scale).ceil() as i32, (height * scale).ceil() as i32);
-    let area = Area::of(monitor);
-    let (x, y) = if toast { centered(&anchor, size, &area) } else { below(&anchor, size, &area, (4.0 * scale) as i32) };
+    let corner = if toast { centered(&anchor, size, &area) } else { below(&anchor, size, &area, (4.0 * scale) as i32) };
     window.set_size(LogicalSize::new(width, height))?;
-    window.set_position(PhysicalPosition::new(x, y))?;
+    desktop::move_window(&window, corner, scale)?;
     // A late place must not bring back a popup hidden in the meantime.
     if tooltip.is_current(seq) {
         window.show()?;
+        // Showing it has undone this.
+        desktop::make_tool_window(&window);
         if toast {
             // In case the page never reports the end of the fade. Counted
             // from now, not from the request: the first toast may wait for
@@ -431,8 +436,9 @@ pub struct Anchor {
     height: i32,
 }
 
-/// A screen's usable area, physical px.
-#[derive(Clone, Copy, Debug)]
+/// A part of the desktop, physical px: a screen, or its usable area
+/// (without menu bar, Dock or taskbar).
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Area {
     x: i32,
     y: i32,
@@ -441,14 +447,14 @@ struct Area {
 }
 
 impl Area {
+    /// The usable area.
     fn of(monitor: &tauri::Monitor) -> Self {
         let wa = monitor.work_area();
-        Area {
-            x: wa.position.x,
-            y: wa.position.y,
-            right: wa.position.x + wa.size.width as i32,
-            bottom: wa.position.y + wa.size.height as i32,
-        }
+        Area::new(&wa.position, &wa.size)
+    }
+
+    fn new(corner: &PhysicalPosition<i32>, size: &PhysicalSize<u32>) -> Self {
+        Area { x: corner.x, y: corner.y, right: corner.x + size.width as i32, bottom: corner.y + size.height as i32 }
     }
 
     fn contains(&self, (x, y): (i32, i32)) -> bool {
@@ -459,6 +465,42 @@ impl Area {
     fn clamp(&self, (x, y): (i32, i32), (w, h): (i32, i32)) -> (i32, i32) {
         (x.min(self.right - w).max(self.x), y.min(self.bottom - h).max(self.y))
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Screen {
+    /// All of it: something under the taskbar is still on this screen.
+    bounds: Area,
+    /// The usable area.
+    area: Area,
+    scale: f64,
+}
+
+impl Screen {
+    fn of(monitor: &tauri::Monitor) -> Self {
+        Screen {
+            bounds: Area::new(monitor.position(), monitor.size()),
+            area: Area::of(monitor),
+            scale: monitor.scale_factor(),
+        }
+    }
+}
+
+/// The screen that `part` of `window` is on; none if there is no screen.
+fn screen_of(window: &WebviewWindow, part: &Anchor) -> tauri::Result<Option<Screen>> {
+    let home = window.current_monitor()?.as_ref().map(Screen::of);
+    let all: Vec<Screen> = window.available_monitors()?.iter().map(Screen::of).collect();
+    Ok(pick_screen(home, &all, part))
+}
+
+/// The screen with the middle of `part`: `home`, the one its window is
+/// mostly on, or else another one. `home` comes first because on macOS the
+/// physical px of two screens with different scales can overlap. A middle
+/// that is off every screen counts as on `home`.
+fn pick_screen(home: Option<Screen>, all: &[Screen], part: &Anchor) -> Option<Screen> {
+    let middle = (part.x + part.width / 2, part.y + part.height / 2);
+    let mut screens = home.iter().chain(all);
+    screens.find(|s| s.bounds.contains(middle)).copied().or(home).or(all.first().copied())
 }
 
 /// The popup's corner: below the cell, starting at its middle; flipped
@@ -491,6 +533,46 @@ mod tests {
 
     fn cell(x: i32, y: i32) -> Anchor {
         Anchor { x, y, width: 30, height: 30 }
+    }
+
+    /// A 1920 × 1080 screen at `x`, with a 25 px menu bar and a 95 px Dock.
+    fn screen(x: i32) -> Screen {
+        Screen {
+            bounds: Area { x, y: 0, right: x + 1920, bottom: 1080 },
+            area: Area { x, y: 25, right: x + 1920, bottom: 985 },
+            scale: 1.0,
+        }
+    }
+
+    #[test]
+    fn a_cell_under_the_dock_is_still_on_its_screen() {
+        let all = [screen(0), screen(1920)];
+        // The calendar's last row is under the Dock of the second screen.
+        let low = cell(2000, 1000);
+        assert_eq!(pick_screen(Some(all[1]), &all, &low), Some(all[1]));
+        assert_eq!(pick_screen(None, &all, &low), Some(all[1]));
+        assert_eq!(below(&low, (200, 80), &all[1].area, 4), (2015, 905));
+    }
+
+    #[test]
+    fn a_window_across_two_screens() {
+        let all = [screen(0), screen(1920)];
+        // Mostly on the first screen, but this cell is on the second one.
+        assert_eq!(pick_screen(Some(all[0]), &all, &cell(1930, 100)), Some(all[1]));
+        // Off every screen: the one its window is mostly on.
+        assert_eq!(pick_screen(Some(all[1]), &all, &cell(2000, 1200)), Some(all[1]));
+        assert_eq!(pick_screen(None, &all, &cell(2000, 1200)), Some(all[0]));
+        assert_eq!(pick_screen(None, &[], &cell(0, 0)), None);
+    }
+
+    #[test]
+    fn screens_whose_pixels_overlap() {
+        // macOS, a 1440 × 900 screen at 200% and one at 100% right of it.
+        let retina = Screen { bounds: Area { x: 0, y: 0, right: 2880, bottom: 1800 }, scale: 2.0, ..screen(0) };
+        let right = screen(1440);
+        let all = [retina, right];
+        assert_eq!(pick_screen(Some(right), &all, &cell(1500, 100)), Some(right));
+        assert_eq!(pick_screen(Some(retina), &all, &cell(1500, 100)), Some(retina));
     }
 
     #[test]
@@ -527,6 +609,10 @@ mod tests {
         assert_eq!(centered(&editor, (120, 88), &SCREEN), (1800, 897));
     }
 
+    fn place() -> Place {
+        Place { anchor: cell(0, 0), screen: screen(0) }
+    }
+
     fn toast(seq: u64) -> PopupContent {
         PopupContent::Toast(ToastContent { seq, text: "已新增事件".into() })
     }
@@ -538,12 +624,12 @@ mod tests {
     #[test]
     fn leaving_the_calendar_does_not_hide_a_toast() {
         let tooltip = Tooltip::default();
-        let seq = tooltip.begin(toast, cell(0, 0)).seq();
+        let seq = tooltip.begin(toast, place()).seq();
         assert!(!tooltip.clear_hover());
         assert!(tooltip.is_current(seq));
         assert_eq!(tooltip.placement(seq).map(|(is_toast, _)| is_toast), Some(true));
         // A hover popup is hidden.
-        let seq = tooltip.begin(hover, cell(0, 0)).seq();
+        let seq = tooltip.begin(hover, place()).seq();
         assert!(tooltip.clear_hover());
         assert_eq!(tooltip.placement(seq), None);
     }
@@ -551,13 +637,13 @@ mod tests {
     #[test]
     fn a_late_answer_about_an_older_show_does_nothing() {
         let tooltip = Tooltip::default();
-        let old = tooltip.begin(toast, cell(0, 0)).seq();
-        let new = tooltip.begin(toast, cell(0, 0)).seq();
+        let old = tooltip.begin(toast, place()).seq();
+        let new = tooltip.begin(toast, place()).seq();
         assert_eq!(tooltip.placement(old), None);
         assert!(!tooltip.clear_if(old), "the old toast's fade must not hide the new one");
         assert!(tooltip.is_current(new));
         // A hover replaces the toast; the toast's end then does nothing.
-        let hovered = tooltip.begin(hover, cell(0, 0)).seq();
+        let hovered = tooltip.begin(hover, place()).seq();
         assert!(!tooltip.clear_if(new));
         assert!(tooltip.is_current(hovered));
         assert!(tooltip.clear_if(hovered));

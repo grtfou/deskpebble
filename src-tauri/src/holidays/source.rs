@@ -3,7 +3,7 @@
 //!
 //! This is the only place where DeskPebble uses the network, and `download`
 //! the only function that does. It goes online in two cases (`Why`) and to
-//! three sites (`SITES`); see "Network" in doc/project.md.
+//! three sites (`SITES`); see "Resources" in doc/project.md.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -194,8 +194,8 @@ pub fn read_japan(bytes: &[u8]) -> Result<Years, String> {
     for row in lines {
         let wrong = || format!("檔案有看不懂的一行：{}", short(&row.join(",")));
         let [date, name] = row[..] else { return Err(wrong()) };
-        let numbers: Vec<u32> = date.split('/').filter_map(|n| n.parse().ok()).collect();
-        let [y, m, d] = numbers[..] else { return Err(wrong()) };
+        let numbers: Option<Vec<u32>> = date.split('/').map(|n| n.parse().ok()).collect();
+        let [y, m, d] = numbers.ok_or_else(wrong)?[..] else { return Err(wrong()) };
         let iso = format!("{y:04}-{m:02}-{d:02}");
         if !crate::model::is_date(&iso) || iso <= last {
             return Err(wrong());
@@ -422,6 +422,7 @@ pub mod tests {
         assert!(refused("<html></html>".into()).contains("欄位"));
         assert!(refused(good.replace("2027/1/1,", "2027/1/32,")).contains("2027/1/32"));
         assert!(refused(good.replace("2027/1/1,", "2027-01-01,")).contains("2027-01-01"));
+        assert!(refused(good.replace("2027/1/1,", "2027/x/1/1,")).contains("2027/x/1/1"));
         assert!(refused(good.replace("2027/1/11,", "2026/1/11,")).contains("2026/1/11"));
         let half = good.split("2027/5/3").next().unwrap();
         assert!(refused(half.into()).contains("不合理"));

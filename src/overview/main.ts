@@ -7,6 +7,7 @@ import { fullRange, shortRange } from "../shared/dates";
 const yearly = document.getElementById("yearly")!;
 const others = document.getElementById("others")!;
 const empty = document.getElementById("empty")!;
+const problem = document.getElementById("problem")!;
 
 const TRASH =
   '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"' +
@@ -26,9 +27,14 @@ function disarm(): void {
 }
 
 function clickTrash(button: HTMLButtonElement, e: EventItem): void {
+  problem.hidden = true;
   if (armed?.button === button) {
     disarm();
-    void api.deleteEvent(e.id); // the list redraws on "events-changed"
+    // The list redraws on "events-changed"; if it fails, the event stays.
+    api.deleteEvent(e.id).catch((err: unknown) => {
+      problem.textContent = `沒有刪除「${e.title}」：${String(err)}`;
+      problem.hidden = false;
+    });
     return;
   }
   disarm();
@@ -81,6 +87,7 @@ async function load(): Promise<void> {
   const events = await api.listAllEvents(); // already in order
   if (ticket !== loading) return;
   disarm();
+  problem.hidden = true;
   const scroll = document.body.scrollTop;
   fill(yearly, events.filter((e) => e.repeat === "yearly"));
   fill(others, events.filter((e) => e.repeat !== "yearly"));

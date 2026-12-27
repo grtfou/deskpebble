@@ -98,7 +98,7 @@
 }
 
 /* The toast after an event is added, changed or deleted: in the middle of
-   the screen, then it fades out. Its own size, like the popup's. */
+   a window, then it fades out. Its own size, like the popup's. */
 .toast {
   position: absolute;
   top: 0;

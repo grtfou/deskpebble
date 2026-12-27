@@ -99,15 +99,16 @@ DeskPebble remembers where each window is and how big it is, so next time it ope
 ## 4. Read the calendar
 
 ```
-┌──────────────────────────┐
-│  ‹    2026 年 12 月    ›  │
-│ 日  一  二  三  四  五  六 │
-│     1   2   3   4   5   6 │
-│  7  8   9  10  11  12  13 │
-│ (14)15  16• 17  18  19  20 │   ( ) = today   • = has events
-│ 21 22  23  24• 25  26  27 │
-│ 28 29  30  31   1   2   3 │
-└──────────────────────────┘
+┌────────────────────────────────┐
+│  ‹      2026 年 12 月       ›  │
+│     日  一  二  三  四  五  六 │
+│ 49  29  30   1   2   3   4   5 │
+│ 50   6   7   8   9  10  11  12 │
+│ 51  13 (14) 15  16• 17  18  19 │   ( ) = today   • = has events
+│ 52  20  21  22  23  24• 25  26 │
+│  1  27  28  29  30  31   1   2 │
+│  2   3   4   5   6   7   8   9 │
+└────────────────────────────────┘
 ```
 
 - Click **‹** for the previous month and **›** for the next month.
@@ -200,7 +201,7 @@ After you add, change or delete an event, a short message appears in the middle 
    - yearly events are at the top, from January to December;
    - the others are below, the latest end date first.
 2. Click an event to open it and change it.
-3. To delete one, click the **trash can** on its right. It changes to "**確定刪除？**" (Really delete?); click it again within 3 seconds.
+3. To delete one, click the **trash can** on its right. It changes to "**確定刪除？**" (Really delete?); click it again within 3 seconds. If it can't be deleted, a red line at the bottom says why.
 
 New events are added on the calendar, not here. Press **Esc** to close the window.
 

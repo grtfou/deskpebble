@@ -1,7 +1,9 @@
 //! Windows: keeps the calendar and notes on the desktop.
 //!
 //! - Tool-window style: no taskbar button and not in Alt+Tab
-//!   (`skip_taskbar` alone still leaves them in Alt+Tab).
+//!   (`skip_taskbar` alone still leaves them in Alt+Tab). The window
+//!   library writes its own styles again whenever a window is shown,
+//!   hidden, locked or unlocked, so `make_tool_window` must follow each.
 //! - Owned by the desktop window (Progman), so Win+D and "Show desktop"
 //!   leave them alone. Backup: when the desktop comes to the front, any
 //!   desk window that was minimized or hidden anyway is shown again, and
@@ -76,8 +78,9 @@ pub fn pin_to_desktop(window: &WebviewWindow) {
     });
 }
 
-/// Keeps a window that is not on the desktop layer (the hover popup) out
-/// of the taskbar and Alt+Tab.
+/// Keeps a window (the calendar, a note, the hover popup) out of the taskbar
+/// and Alt+Tab. Needed again after each change of the window (see the file
+/// comment).
 pub fn make_tool_window(window: &WebviewWindow) {
     let Ok(hwnd) = window.hwnd() else {
         return;

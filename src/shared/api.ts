@@ -66,7 +66,7 @@ export interface TooltipContent {
 }
 
 /** Mirrors `popups::PopupContent`: what the popup window shows, a day's
- *  holidays and events or a toast in the middle of the screen. */
+ *  holidays and events or a toast in the middle of a window. */
 export type PopupContent =
   | ({ kind: "hover" } & TooltipContent)
   | { kind: "toast"; seq: number; text: string };

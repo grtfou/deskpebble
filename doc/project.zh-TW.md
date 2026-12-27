@@ -76,7 +76,7 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 **資料檔。** 放在 App 的資料夾（macOS `~/Library/Application Support/com.deskpebble.desktop/`，Windows `%APPDATA%\com.deskpebble.desktop\`）：`events.json`、`notes.json`、`settings.json`、`holidays.json`（從政府網站抓來的國定假日；沒有這個檔案時用內建的資料），每個都有 `schemaVersion` 和版本升級的轉換。
 - 寫檔時先寫進 `*.tmp`，寫到磁碟後再改名蓋過原檔（Windows 上改名失敗會重試，最多 0.2 秒）。
 - 每次啟動後第一次寫檔前，先把原檔複製成 `*.bak`。讀不了的檔案改名成 `*.broken-<時間>` 保留，改用 `.bak`。
-- 位置：`x`、`y` 是實體像素；`width`、`height` 是邏輯像素。日期是本地日期字串，不做時區換算。
+- 位置：`x`、`y` 是實體像素；`width`、`height` 是邏輯像素。日期是本地日期字串，不做時區換算。移動視窗一律用 `desktop::move_window`，要給它目的地螢幕的縮放比例：macOS 用的是邏輯像素。
 - `events.json` 是第 3 版：第 2 版加入 `category`（類別代號，或 `null`），第 3 版加入 `endDate`（最後一天，或 `null`）和 `repeat`（`"yearly"`，或 `null`）；`date` 是第一天。讀到較舊的檔案時會先升級。舊版 DeskPebble 不接受較新的檔案（會把它另存成 `*.broken-<時間>`，改用 `.bak`）。
 - 事件顯示在哪些天，只由 `occurrences.rs` 計算；月曆、編輯視窗的列表和浮窗都問它。
 - 哪些天是國定假日，只由 `holidays/` 決定：每一國的每一年，先用抓來的資料，沒有就用編進程式的官方檔案（2026、2027 年，`holidays/data/`），再沒有就照法律的規則推算（`rules.rs`，到 2050 年）。假日不會寫進 `events.json`。
@@ -86,7 +86,7 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 
 **桌面層**（`src-tauri/src/desktop/`）
 - macOS（`macos.rs`）：Accessory 類型的 App（不出現在 Dock 和 Cmd+Tab）；視窗層級在桌面圖示的上一層；每個桌面空間都顯示，Mission Control 不會把它推開。沒有在組字時，滑鼠事件不經過輸入法（修正了使用 1000 Hz 滑鼠和第三方輸入法時，選取文字延遲好幾秒的問題）。另外加了一個滑鼠追蹤區域，讓程式在背景時 hover 也有效。透明視窗需要開啟 `macOSPrivateApi`。程式有自己的選單（`tray::app_menu`），不會顯示，但提供視窗的快捷鍵（⌘Q 和選單列的「結束」一樣、⌘W、編輯用的按鍵）。
-- Windows（`win.rs`，2026-12-18 已在 Windows 10 上編譯並測試）：`WS_EX_TOOLWINDOW`（不出現在工作列和 Alt+Tab）；擁有者設成桌面視窗（Progman），按 Win+D 不會被藏起來，檔案總管重新啟動後會重設；備案：桌面變成前景時，把視窗重新顯示出來；視窗沒有焦點時，WebView2 切換成低記憶體模式。
+- Windows（`win.rs`，2026-12-18 已在 Windows 10 上編譯並測試）：`WS_EX_TOOLWINDOW`（不出現在工作列和 Alt+Tab），每次顯示、隱藏、鎖定、解鎖之後都要重設，因為視窗函式庫這時會寫入自己的樣式（`make_tool_window`）；擁有者設成桌面視窗（Progman），按 Win+D 不會被藏起來，檔案總管重新啟動後會重設；備案：桌面變成前景時，把視窗重新顯示出來；視窗沒有焦點時，WebView2 切換成低記憶體模式。
 - Windows 安裝程式（`windows/hooks.nsh`）：複製檔案前（以及解除安裝前），用 `--quit` 啟動已安裝的程式，讓執行中的那份照選單的方式結束，並等它結束（最多 5 秒，再等 3 秒給 WebView2）。不這樣做的話，安裝程式自己的檢查會讓執行中的程式立刻退出，便條最後半秒打的字不會存。
 - Windows 不安裝直接使用（使用者選的，2026-12-22）：同一個 `deskpebble.exe`，用 `--no-bundle` 編譯，複製到任何資料夾。沒有專用的程式碼：資料仍在 `%APPDATA%`，和安裝版共用。考慮過把資料放在程式旁邊，沒有選。
 
@@ -125,7 +125,7 @@ release 版一發生 panic 就會整個結束（`panic = "abort"`），所以讀
 
 **錯誤紀錄。** Rust 的錯誤（`log_error!`）和網頁的錯誤都寫進 `deskpebble.log`（macOS `~/Library/Logs/com.deskpebble.desktop/`，Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`）。超過 256 KB 就重新開始。release 版沒有主控台。建立事件編輯視窗或 hover 浮窗超過 5 秒還沒完成時，紀錄檔會寫下停在哪一步（`stall.rs`）。
 
-**資源。** 事件驅動，不輪詢：唯一的計時器是換日檢查，最多每小時一次。閒置時沒有動畫。不載入網路資源（CSP `default-src 'self'`）。唯一的例外，是 2026-12-26 為國定假日同意的：只有 Rust（頁面不行）可以連 `data.gov.tw`、`www.dgpa.gov.tw` 和 `www8.cao.go.jp`，而且只在使用者按「立即更新」，或到了 11、12 月的更新日時。只有 `holidays/source.rs` 會連網，用的是系統內建的 `curl`（只用 https、不轉址）。release 版以縮小體積為目標最佳化。
+**資源。** 事件驅動，不輪詢：唯一的計時器是換日檢查，最多每小時一次。閒置時沒有動畫。不載入網路資源（CSP `default-src 'self'`）。唯一的例外，是 2026-12-26 為國定假日同意的：只有 Rust（頁面不行）可以連 `data.gov.tw`、`www.dgpa.gov.tw` 和 `www8.cao.go.jp`，而且只在使用者按「立即更新」，或到了 11、12 月的更新日時（這時會先等 60 秒，讓剛登入時網路來得及連上）。只有 `holidays/source.rs` 會連網，用的是系統內建的 `curl`（只用 https、不轉址）。release 版以縮小體積為目標最佳化。
 macOS 的目標（日曆 ＋ 5 張便條、閒置）：所有程序加總記憶體 ≤ 110 MB、CPU ≈ 0%（≤ 0.1%）、2 秒內顯示所有視窗、24 小時沒有持續成長。Windows：記錄數字；記憶體超過 250 MB 再處理。
 
 **參數：** `--quit`（結束執行中的那一份，然後自己也結束；沒有程式在執行時不會開任何視窗）。
@@ -151,6 +151,6 @@ scripts/measure-mem.sh deskpebble 60    # macOS：量 60 秒的記憶體和 CPU
 下列每份文件都另有繁體中文版（`name.zh-TW.md`）。這些文件原本用中文寫成，英文版在 2026-12-15 補上。
 
 - README.md：DeskPebble 是什麼、下列文件的連結、開發者指令。
-- docs/implementation-plan.md：完整設計、決策紀錄、手動測試清單（附錄 A 是 macOS、B 是 Windows），以及每個階段的結果（附錄 C～M）。
+- docs/implementation-plan.md：完整設計、決策紀錄、手動測試清單（附錄 A 是 macOS、B 是 Windows），以及每個階段和程式碼審查的結果（附錄 C～O）。
 - docs/windows-build.md：在 Windows 10 上編譯、測試和回報的步驟。
 - docs/guide/：入門教學（using.md、build-mac.md、build-windows.md）。
