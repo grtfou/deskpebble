@@ -12,7 +12,7 @@ DeskPebble 是放在電腦桌面上的小工具，只做兩件事：
 可以在這些電腦上使用：
 
 - **macOS**：在 Intel 晶片的 Mac 上測試過。
-- **Windows 10**：還在測試中。
+- **Windows 10**：第一版可以使用；最新的功能還沒在上面試過。
 
 ## 說明文件
 
@@ -22,7 +22,7 @@ DeskPebble 是放在電腦桌面上的小工具，只做兩件事：
 | 在 Mac 上自己做出 DeskPebble | [在 Mac 上編譯](docs/guide/build-mac.zh-TW.md) |
 | 在 Windows 10 上自己做出 DeskPebble | [在 Windows 10 上編譯](docs/guide/build-windows.zh-TW.md) |
 | 在 Windows 10 上做完整測試、回報結果 | [Windows 測試清單](docs/windows-build.zh-TW.md) |
-| 了解程式是怎麼設計的 | [實作計畫書](docs/implementation-plan.zh-TW.md) |
+| 了解程式是怎麼設計的 | [專案說明](doc/project.zh-TW.md)（精簡）、[實作計畫書](docs/implementation-plan.zh-TW.md)（所有細節） |
 
 「編譯」的意思是：把程式碼（寫給人看的文字）變成電腦可以直接執行的程式。DeskPebble 沒有現成的安裝檔可以下載，要照上面的教學自己編譯。
 

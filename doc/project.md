@@ -76,7 +76,7 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 **Data files.** In the app data folder (macOS `~/Library/Application Support/com.deskpebble.desktop/`, Windows `%APPDATA%\com.deskpebble.desktop\`): `events.json`, `notes.json`, `settings.json`, `holidays.json` (public holidays fetched from the governments; without it, the built-in ones are used), each with a `schemaVersion` and an upgrade path.
 - Writes go to `*.tmp`, are flushed to disk, then renamed over the file (on Windows the rename is retried for up to 0.2 s).
 - Before the first write after each launch, the file is copied to `*.bak`. A file that cannot be read is kept as `*.broken-<time>`, and the `.bak` is used.
-- Positions: `x`, `y` in physical pixels; `width`, `height` in logical pixels. Dates are local date strings, with no time zones.
+- Positions: `x`, `y` in physical pixels; `width`, `height` in logical pixels. Dates are local date strings, with no time zones. Move windows only with `desktop::move_window`, which needs the scale of the screen they go to: macOS works in logical pixels.
 - `events.json` is at version 3: version 2 added `category` (a category id, or `null`), version 3 `endDate` (last day, or `null`) and `repeat` (`"yearly"`, or `null`); `date` is the first day. Older files are upgraded when read. An older DeskPebble refuses a newer file (it keeps it as `*.broken-<time>` and uses the `.bak`).
 - Only `occurrences.rs` works out on which days an event shows; the calendar, the editor's list and the popup all ask it.
 - Only `holidays/` knows which days are public holidays: for each country and year, fetched data, else the official files built into the app (2026 and 2027, `holidays/data/`), else the rules of the law (`rules.rs`, up to 2050). Holidays are never put into `events.json`.
@@ -86,7 +86,7 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 
 **Desktop layer** (`src-tauri/src/desktop/`)
 - macOS (`macos.rs`): Accessory app (no Dock, no Cmd+Tab); window level just above the desktop icons; shown on every Space and not pushed away by Mission Control. Mouse events skip the input method unless text is being composed (this fixed multi-second selection lag with a 1000 Hz mouse and a third-party input method). An extra mouse-tracking area keeps hover working while the app is in the background. Transparent windows need `macOSPrivateApi`. The app has its own menu (`tray::app_menu`), which never shows but gives the windows their shortcuts (⌘Q quits like the tray menu, ⌘W, the editing keys).
-- Windows (`win.rs`, built and checked on Windows 10 on 2026-12-18): `WS_EX_TOOLWINDOW` (no taskbar, no Alt+Tab); owner set to the desktop window (Progman) so Win+D does not hide the windows, set again after Explorer restarts; a fallback that shows the windows again when the desktop comes to the front; WebView2 low-memory mode while a window is not focused.
+- Windows (`win.rs`, built and checked on Windows 10 on 2026-12-18): `WS_EX_TOOLWINDOW` (no taskbar, no Alt+Tab), set again after every show, hide, lock and unlock, because the window library then writes its own styles (`make_tool_window`); owner set to the desktop window (Progman) so Win+D does not hide the windows, set again after Explorer restarts; a fallback that shows the windows again when the desktop comes to the front; WebView2 low-memory mode while a window is not focused.
 - Windows installer (`windows/hooks.nsh`): before copying files (and before uninstalling), it starts the installed copy with `--quit`, which quits the running one as the menu does, and waits for it (5 s at most, then 3 s for WebView2). Otherwise the installer's own check makes the running copy exit at once, without saving the notes' last half second.
 - Windows without installing (the user's choice, 2026-12-22): the same `deskpebble.exe`, built with `--no-bundle` and copied to any folder. No code of its own: the data stays in `%APPDATA%`, shared with an installed copy. Keeping the data next to the program was considered and not chosen.
 
@@ -125,7 +125,7 @@ Plugins: single-instance, autostart, opener, dialog, plus Tauri's built-in tray 
 
 **Errors.** Rust errors (`log_error!`) and page errors go to `deskpebble.log` (macOS `~/Library/Logs/com.deskpebble.desktop/`, Windows `%LOCALAPPDATA%\com.deskpebble.desktop\logs\`). The log starts over past 256 KB. Release builds have no console. If building the editor or the hover popup is not done after 5 s, the log says at which step it stopped (`stall.rs`).
 
-**Resources.** Event-driven, no polling: the only timer is the day-change check, at most once an hour. No idle animations. No network resources (CSP `default-src 'self'`). One exception, agreed on 2026-12-26 for the holidays: Rust, never the pages, may fetch from `data.gov.tw`, `www.dgpa.gov.tw` and `www8.cao.go.jp`, and only when the user chooses "立即更新" or an update day in November or December has come. `holidays/source.rs` is the only place that does, through the system's own `curl` (https only, no redirects). Release builds are optimized for size.
+**Resources.** Event-driven, no polling: the only timer is the day-change check, at most once an hour. No idle animations. No network resources (CSP `default-src 'self'`). One exception, agreed on 2026-12-26 for the holidays: Rust, never the pages, may fetch from `data.gov.tw`, `www.dgpa.gov.tw` and `www8.cao.go.jp`, and only when the user chooses "立即更新" or an update day in November or December has come (then after a wait of 60 s, so that the network is up after logging in). `holidays/source.rs` is the only place that does, through the system's own `curl` (https only, no redirects). Release builds are optimized for size.
 Targets on macOS, calendar + 5 notes, idle: memory ≤ 110 MB for all processes together, CPU ≈ 0% (≤ 0.1%), all windows shown within 2 s, no growth over 24 hours. Windows: record the numbers; act if memory is above 250 MB.
 
 **Flags:** `--quit` (quits the running copy, then exits; opens nothing when none runs).
@@ -151,6 +151,6 @@ scripts/measure-mem.sh deskpebble 60    # macOS: memory and CPU over 60 s
 Each one also has a Traditional Chinese copy (`name.zh-TW.md`). They were first written in Chinese; the English versions were added on 2026-12-15.
 
 - README.md: what DeskPebble is, links to the documents below, developer commands.
-- docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase (appendices C–M).
+- docs/implementation-plan.md: full design, decision log, manual test checklists (appendix A for macOS, B for Windows), and the results of each phase and code review (appendices C–O).
 - docs/windows-build.md: steps to build, test and report on Windows 10.
 - docs/guide/: beginner guides (using.md, build-mac.md, build-windows.md).

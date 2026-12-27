@@ -7,9 +7,10 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::applog::log_error;
+use crate::desktop;
 use crate::model::{self, Geometry, Note, MIN_WINDOW_SIZE, NOTE_SIZE};
 use crate::state::AppState;
 use crate::tray::Opacity;
@@ -145,13 +146,13 @@ pub fn set_hidden(app: &AppHandle, hidden: bool) {
     if !hidden {
         for (label, g) in rescue_off_screen(app) {
             if let Some(window) = app.get_webview_window(&label) {
-                let _ = window.set_position(PhysicalPosition::new(g.x, g.y));
+                let _ = desktop::move_window(&window, (g.x, g.y), Screens::get(app).scale_at(&g));
             }
         }
     }
     for (label, window) in app.webview_windows() {
         if is_desk_window(&label) {
-            let _ = if hidden { window.hide() } else { window.show() };
+            let _ = if hidden { window.hide() } else { show_desk_window(&window) };
         }
     }
     crate::tray::show_hidden(app, hidden);
@@ -203,6 +204,7 @@ pub fn set_locked(app: &AppHandle, locked: bool) {
     for (label, window) in app.webview_windows() {
         if is_desk_window(&label) {
             let _ = window.set_resizable(!locked);
+            keep_off_taskbar(&window);
         }
     }
     let _ = app.emit("lock-changed", locked);
@@ -261,20 +263,20 @@ fn create_desk_window(
     };
 
     let window = builder.build()?;
-    window.set_position(PhysicalPosition::new(geometry.x, geometry.y))?;
+    desktop::move_window(&window, (geometry.x, geometry.y), Screens::get(app).scale_at(&geometry))?;
     // `--spike-ime-mouse` keeps WebKit's default routing, for A/B tests.
     if !has_flag("--spike-ime-mouse") {
-        crate::desktop::route_mouse_past_input_method(&window);
+        desktop::route_mouse_past_input_method(&window);
     }
     if !has_flag("--spike-normal-level") {
-        crate::desktop::pin_to_desktop(&window);
+        desktop::pin_to_desktop(&window);
     }
-    crate::desktop::track_mouse_in_background(&window);
+    desktop::track_mouse_in_background(&window);
     // Windows: WebView2 uses less memory while a desk window is not in use.
     // `--spike-normal-memory` turns this off, to compare.
     let low_memory = cfg!(windows) && !has_flag("--spike-normal-memory");
     if low_memory {
-        crate::desktop::set_low_memory(&window, true);
+        desktop::set_low_memory(&window, true);
     }
 
     let saver = app.state::<GeometrySaver>().sender();
@@ -286,15 +288,29 @@ fn create_desk_window(
         }
         tauri::WindowEvent::Focused(focused) if low_memory => {
             if let Some(window) = handle.get_webview_window(&name) {
-                crate::desktop::set_low_memory(&window, !focused);
+                desktop::set_low_memory(&window, !focused);
             }
         }
         tauri::WindowEvent::Destroyed => rebuild_later(&handle, name.clone()),
         _ => {}
     });
 
-    window.show()?;
+    show_desk_window(&window)?;
     Ok(window)
+}
+
+fn show_desk_window(window: &WebviewWindow) -> tauri::Result<()> {
+    window.show()?;
+    keep_off_taskbar(window);
+    Ok(())
+}
+
+/// Windows: sets the tool-window style again, which showing, locking and
+/// unlocking a window undo (see desktop/win.rs).
+fn keep_off_taskbar(window: &WebviewWindow) {
+    if !has_flag("--spike-normal-level") {
+        desktop::make_tool_window(window);
+    }
 }
 
 pub fn has_flag(flag: &str) -> bool {
@@ -429,6 +445,14 @@ impl Screens {
         Geometry { x, y, ..g }
     }
 
+    /// The scale of the screen that a window at `g` is on. The main screen
+    /// comes first: on macOS the physical px of two screens with different
+    /// scales can overlap, and the saved position does not say which it was.
+    fn scale_at(&self, g: &Geometry) -> f64 {
+        let on = self.primary.iter().chain(&self.areas).find(|a| strip_visible(g, a));
+        on.or(self.primary.as_ref()).map_or(1.0, |a| a.scale)
+    }
+
     /// A new note when there is no calendar window to put it beside:
     /// centred on the main screen, a quarter of the way down;
     /// if a note already sits there, the next spot 30 px lower and to the
@@ -529,6 +553,36 @@ fn strip_visible(g: &Geometry, a: &Area) -> bool {
     overlap_x >= (40.0 * a.scale) as i32 && overlap_y > 0
 }
 
+// ---------------------------------------------------------------- diagnostics
+
+/// Diagnostics (`--spike-debug`): shows what WebKit thinks of the page's
+/// visibility and how often it paints, handles mouse moves and updates the
+/// selection, once per second.
+const DEBUG_OVERLAY: &str = r#"
+window.addEventListener('DOMContentLoaded', () => {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:2px;bottom:2px;font:9px monospace;background:rgba(0,0,0,.7);color:#0f0;padding:1px 3px;z-index:99;pointer-events:none;white-space:pre';
+  document.body.appendChild(box);
+  let raf = 0, mm = 0, sel = 0, gap = 0, lat = 0, last = performance.now();
+  let peak = { mm: 0, gap: 0, lat: 0 };
+  (function loop(t) {
+    raf++;
+    if (t) { gap = Math.max(gap, t - last); last = t; }
+    requestAnimationFrame(loop);
+  })();
+  document.addEventListener('mousemove', (e) => {
+    mm++;
+    lat = Math.max(lat, performance.now() - e.timeStamp);
+  }, true);
+  document.addEventListener('selectionchange', () => sel++);
+  setInterval(() => {
+    peak = { mm: Math.max(peak.mm, mm), gap: Math.max(peak.gap, gap), lat: Math.max(peak.lat, lat) };
+    box.textContent = `${document.visibilityState} focus=${document.hasFocus()}\nraf=${raf} mm=${mm} sel=${sel} gap=${gap|0}ms lat=${lat|0}ms\npeak mm=${peak.mm} gap=${peak.gap|0}ms lat=${peak.lat|0}ms`;
+    raf = mm = sel = gap = lat = 0;
+  }, 1000);
+});
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,6 +636,18 @@ mod tests {
         // All 8 spots taken: spots repeat.
         let all: Vec<(i32, i32)> = (0..8).map(|k| (840 + 30 * k, 288 + 30 * k)).collect();
         assert_eq!(s.new_note_geometry(&all), first);
+    }
+
+    #[test]
+    fn scale_of_the_screen_a_window_is_on() {
+        let retina = Area { x: 0, y: 50, width: 2880, height: 1750, scale: 2.0 };
+        let right = Area { x: 2880, y: 0, width: 1920, height: 1080, scale: 1.0 };
+        let s = screens(vec![retina, right]);
+        assert_eq!(s.scale_at(&at(100, 100)), 2.0);
+        assert_eq!(s.scale_at(&at(3000, 100)), 1.0);
+        // Off every screen: the main one.
+        assert_eq!(s.scale_at(&at(9000, 100)), 2.0);
+        assert_eq!(screens(vec![]).scale_at(&at(100, 100)), 1.0);
     }
 
     fn cal(x: i32, y: i32, width: i32, height: i32) -> Rect {
@@ -662,31 +728,3 @@ mod tests {
         assert_eq!(s.keep_visible(at(-400, 400), &mut moved), at(-400, 400));
     }
 }
-
-/// Diagnostics (`--spike-debug`): shows what WebKit thinks of the page's
-/// visibility and how often it paints, handles mouse moves and updates the
-/// selection, once per second.
-const DEBUG_OVERLAY: &str = r#"
-window.addEventListener('DOMContentLoaded', () => {
-  const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;left:2px;bottom:2px;font:9px monospace;background:rgba(0,0,0,.7);color:#0f0;padding:1px 3px;z-index:99;pointer-events:none;white-space:pre';
-  document.body.appendChild(box);
-  let raf = 0, mm = 0, sel = 0, gap = 0, lat = 0, last = performance.now();
-  let peak = { mm: 0, gap: 0, lat: 0 };
-  (function loop(t) {
-    raf++;
-    if (t) { gap = Math.max(gap, t - last); last = t; }
-    requestAnimationFrame(loop);
-  })();
-  document.addEventListener('mousemove', (e) => {
-    mm++;
-    lat = Math.max(lat, performance.now() - e.timeStamp);
-  }, true);
-  document.addEventListener('selectionchange', () => sel++);
-  setInterval(() => {
-    peak = { mm: Math.max(peak.mm, mm), gap: Math.max(peak.gap, gap), lat: Math.max(peak.lat, lat) };
-    box.textContent = `${document.visibilityState} focus=${document.hasFocus()}\nraf=${raf} mm=${mm} sel=${sel} gap=${gap|0}ms lat=${lat|0}ms\npeak mm=${peak.mm} gap=${peak.gap|0}ms lat=${peak.lat|0}ms`;
-    raf = mm = sel = gap = lat = 0;
-  }, 1000);
-});
-"#;

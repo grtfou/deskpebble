@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status: v1 is done (2026-12-18). Phases 0–6 are implemented and confirmed in the real app: on macOS, including two 24-hour runs (appendix G), and on Windows 10 (appendix H). Phase 7 (multi-day events, yearly events, event overview) is implemented and confirmed on macOS (2026-12-20, appendix K); not tried on Windows yet. Phase 8 (a success toast after adding, changing or deleting an event) is implemented and confirmed on macOS (2026-12-21, appendix L); not tried on Windows yet. A fix for the hang after installing on Windows is written (2026-12-22, section 7), not tried on Windows yet. The fixes of the second full code review are confirmed on macOS (2026-12-22, appendix M); not tried on Windows yet. Phase 9 (public holidays of Taiwan and Japan) is implemented and confirmed on macOS (2026-12-26, appendix N); the dialog after a failed update was tested by the AI at your request; not tried on Windows yet. The full code review is in appendix I; beginner guides are in `docs/guide/`.
+> Status (2026-12-27): v1 is done (2026-12-18). Phases 0–9 are implemented and confirmed on macOS. On Windows 10, phases 0–6 are confirmed; everything written since 2026-12-20 is not tried there yet: phases 7–9, the fix for the hang after installing, "About", and the fixes of the second and third code reviews. The results of each phase and review are in appendices C–O; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -128,58 +128,23 @@ Each window is a WebView, that is, a separate web process. Measured on this Mac,
 | `list_events(from, to)` | Get what shows in a date range (both ends included), each event with the first and last day of that showing; the calendar passes the first and last day of its grid |
 | `list_all_events()` | Every event once, in the overview's order |
 | `save_event(event)` / `delete_event(id)` | Add, change, delete events |
+| `list_holidays(from, to)` | The public holidays in a date range, of the countries that are switched on |
+| `day_started()` | The calendar's page has loaded, or a new day has begun: Rust checks whether the holidays are due for an update |
 | `open_editor(date, id)` | Open or focus the event editor, with event `id` in the form (`null`: a new event) |
+| `editor_target()` / `editor_shows(date)` | The editor's page asks what to show once it has loaded; it tells which day it shows now, for the window's title |
 | `show_tooltip(date, rect)` / `hide_tooltip()` | Show or hide the hover popup |
 | `tooltip_ready()` / `place_tooltip(seq, w, h)` | The popup page gets its content after it loads; after layout it reports its size, and Rust positions and shows it |
+| `toast_done(seq)` | The success toast has faded out; Rust hides the popup window |
+| `show_calendar_menu()` | Show the calendar's right-click menu |
 | `create_note()` / `show_note_menu(id, inLink)` | Add a note; show a note's right-click menu (bold, links, paper color, new and delete all go through the menu) |
 | `get_note(id)` / `save_note_content(id, md)` | Read and write a note's content (the paper color is changed from the right-click menu) |
 | `open_link(url)` | Open a link in the default browser; accepts only http, https and mailto |
 | `get_settings()` / `set_locked(bool)` | Settings (opacity is changed only from the tray menu, so it needs no command) |
+| `report_error(message)` | An error in a page, for the log file |
 
 ### 3.3 Project layout
 
-```
-deskpebble/
-├─ README.md                     project introduction and list of documents
-├─ CLAUDE.md, doc/               instructions, project overview and handoff for AI agents
-├─ docs/implementation-plan.md
-├─ docs/windows-build.md         Win10 build and test steps (phase 5)
-├─ docs/guide/                   beginner guides for everyday users: user guide, Mac build, Win10 build
-│                                (each document also has a Traditional Chinese copy, name.zh-TW.md)
-├─ package.json / vite.config.ts / tsconfig.json
-├─ src/                          frontend (TypeScript, no framework)
-│  ├─ shared/                    shared: api.ts (wraps invoke), theme.css,
-│  │                             markdown.ts (note format), dates.ts (month grid),
-│  │                             frame.ts (drag / resize / lock UI)
-│  ├─ calendar/  index.html main.ts calendar.css
-│  ├─ note/      index.html main.ts note.css
-│  ├─ editor/    index.html main.ts editor.css
-│  ├─ overview/  index.html main.ts overview.css
-│  └─ tooltip/   index.html main.ts tooltip.css
-├─ src-tauri/
-│  ├─ Cargo.toml / tauri.conf.json / capabilities/default.json / icons/
-│  ├─ Info.plist                 macOS: the app's language, so system parts are in Chinese
-│  ├─ windows/hooks.nsh          Windows installer: quits the running copy first
-│  └─ src/
-│     ├─ main.rs                 startup, plugin registration
-│     ├─ model.rs                data types, input checks
-│     ├─ occurrences.rs          on which days an event shows; the overview's order
-│     ├─ state.rs                the only copy of the data, in memory; saves on change
-│     ├─ store.rs                JSON read/write, atomic writes, backups, version upgrades
-│     ├─ commands.rs             commands the frontend calls
-│     ├─ window_manager.rs       create/restore windows, remember positions, lock
-│     ├─ tray.rs                 tray menu
-│     ├─ stall.rs                logs where building a window got stuck
-│     └─ desktop/                platform-specific: desktop layer settings
-│        ├─ mod.rs
-│        ├─ macos.rs
-│        └─ win.rs
-├─ tests/                        frontend unit tests (Node's built-in test runner, `npm test`)
-└─ scripts/
-   ├─ measure-mem.sh             Mac: sums memory/CPU of the main program and its WebKit processes
-   ├─ memreport.swift            the measuring program used by measure-mem.sh
-   └─ measure-mem.ps1            Windows: the same (phase 5)
-```
+See "Source layout" in [doc/project.md](../doc/project.md), which is kept up to date. (This section had its own copy until 2026-12-27.)
 
 ### 3.4 Tauri plugins
 
@@ -235,12 +200,27 @@ Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
   "schemaVersion": 1,
   "locked": false,
   "calendar": { "x": 40, "y": 60, "width": 190, "height": 180, "opacity": 0.8 },
-  "noteOpacity": 1.0
+  "noteOpacity": 1.0,
+  "holidays": { "taiwan": true, "japan": true }
+}
+```
+
+`holidays.json` (phase 9; only what was fetched, so nothing of yours is lost without it)
+```json
+{
+  "schemaVersion": 1,
+  "taiwan": {
+    "years": { "2027": [["2027-01-01", "開國紀念日"], …] },
+    "unconfirmed": { "on": "2026-12-20", "years": { … } },
+    "lastTry": "2026-12-27",
+    "confirmed": 2027
+  },
+  "japan": { … }
 }
 ```
 
 Units of the position fields:
-- `x`, `y` are physical pixels (screen coordinates).
+- `x`, `y` are physical pixels (screen coordinates). On macOS, "physical" means the logical position times the scale of the screen the window is on, so on screens with different scales the ranges can overlap; the main screen is then assumed.
 - `width`, `height` are logical pixels (not affected by display scaling).
 
 **Safe writes**
@@ -319,7 +299,7 @@ Only these:
 
 ### 4.3 Windows (implemented and tested in phase 5)
 
-- **Not in the taskbar or Alt+Tab**: Tauri's `skip_taskbar` hides only the taskbar button and Alt+Tab still shows it, so the `WS_EX_TOOLWINDOW` style is added too.
+- **Not in the taskbar or Alt+Tab**: Tauri's `skip_taskbar` hides only the taskbar button and Alt+Tab still shows it, so the `WS_EX_TOOLWINDOW` style is added too. The window library writes its own styles again whenever a window is shown, hidden, locked or unlocked, so ours is set again after each of these (since 2026-12-27).
 - **Stay at the bottom**: `always_on_bottom`.
 - **Not hidden by Win+D**:
   - Main approach: make the desktop window (Progman) the window's owner, a common approach for desktop gadgets.
@@ -329,14 +309,14 @@ Only these:
 - **How the Win+D fallback works**: listen for "foreground window changed"; when the desktop (`WorkerW`/`Progman`) comes to the front, show the minimized or hidden calendar and notes again (except when the user chose "Hide all" from the menu).
 - **Hover popup**: also gets the tool-window style, so it's not in the taskbar or Alt+Tab.
 - **Dependencies**: WebView2 Runtime is usually already on Win10; if not, the installer downloads it.
-- All Windows-only code is in `desktop/win.rs`, and can't actually be compiled or tested on a Mac.
+- All Windows-only code is in `desktop/win.rs`. On a Mac it can only be type-checked, not built or tested.
 
 ### 4.4 Remembered positions and screen changes
 
 - After a move or resize, saving waits about 0.5 s, so the file isn't written over and over during a drag.
 - At launch, and on "Show all", every window is checked:
   - if its top drag area overlaps the usable area of every screen by less than 40 px (for example, an external monitor was unplugged),
-  - it moves back to the main screen, a little above center (where new notes appear), staggered so windows don't stack.
+  - it moves back to the main screen, a little above center, staggered so windows don't stack.
 
 ---
 
@@ -345,15 +325,16 @@ Only these:
 ### 5.1 Calendar
 
 ```
-┌──────────────────────────┐
-│  ‹    2026 年 12 月    ›  │
-│ 日  一  二  三  四  五  六 │
-│     1   2   3   4   5   6 │
-│  7  8   9  10  11  12  13 │
-│ (14)15  16• 17  18  19  20 │   ( ) = today   • = has events
-│ 21 22  23  24• 25  26  27 │
-│ 28 29  30  31   1   2   3 │   dates from the previous and next month are lighter
-└──────────────────────────┘
+┌────────────────────────────────┐
+│  ‹      2026 年 12 月       ›  │
+│     日  一  二  三  四  五  六 │
+│ 49  29  30   1   2   3   4   5 │   on the left: week numbers
+│ 50   6   7   8   9  10  11  12 │
+│ 51  13 (14) 15  16• 17  18  19 │   ( ) = today   • = has events
+│ 52  20  21  22  23  24• 25  26 │
+│  1  27  28  29  30  31   1   2 │   dates from the previous and next month are lighter
+│  2   3   4   5   6   7   8   9 │
+└────────────────────────────────┘
 ```
 - Default size 190 × 180 (until 2026-12-16 about 260 × 250). Resizable; the font size scales with the window width.
 - The Sunday column's text is reddish; today has a solid circle in the accent color.
@@ -363,6 +344,7 @@ Only these:
   - a day whose events have no category: a small yellow dot under the number (white on today);
   - a day with events of some category: the number stays, and the round badge of its first category (in the order of the decision log) sits in the cell's top-right corner, 0.8 of the font size, clear of the number's circle; "+" under the badge means the day has more categories. The dot is left out, since the badge already shows there are events.
 - **Multi-day and yearly events** (phase 7): every day of the event has the normal mark, also in the months it runs into.
+- **Public holidays** (phase 9): a red (Taiwan) or blue (Japan) line under the number; a red number too for Taiwan. Details in section 7.
 - **Day change**:
   - A timer is set for the next midnight, but waits at most 1 hour each time (at most 24 very light checks a day). This is because the browser delays timers while the computer sleeps or the window is covered, which could miss the day change.
   - Moving the mouse into the calendar also checks once.
@@ -384,16 +366,18 @@ Only these:
 
 ### 5.3 Hover popup
 
-- Appears after the mouse rests on a date with events for about 0.3 s; disappears when the mouse moves away.
+- Appears after the mouse rests on a date with events or a public holiday for about 0.3 s; disappears when the mouse moves away.
 - Contents:
-  - a date heading, for example "12 月 14 日（日）" (Sun, 14 December);
+  - a date heading, for example "12 月 14 日（一）" (Mon, 14 December);
+  - one line for each public holiday, with the country (phase 9);
   - the list of events: the time plus a bold title, with the note in small text below, at most about 6 lines;
   - an event with a category has its badge in front (14 px); when any event shown has one, every row keeps room for a badge, so the titles line up;
   - a multi-day or yearly event has its range and "每年" (every year) in small text under the title.
-- Appears below and to the right of the date cell by default; flips to the other side if it would go past the screen's usable area.
+- Appears below and to the right of the date cell by default; flips to the other side if it would go past the usable area of the screen the cell is on (also when the cell is under the Dock or the taskbar).
 - Doesn't take focus, and the mouse passes through it; like the calendar, it appears on every desktop Space.
 - macOS: while the app is in the background, WebKit tracks the mouse only when the system shows classic scroll bars (a mouse is connected); with only a trackpad, the calendar gets no hover when it isn't in front. So an always-active mouse-tracking area is added, and repeated move events are passed on only once.
 - Flow: update the content → measure the size → resize the window → show.
+- The same window shows the success toast (phase 8).
 
 ### 5.4 Notes
 
@@ -425,6 +409,7 @@ Event overview…
 Hide all / Show all
 Calendar background opacity  ▸ 100% (opaque) 90% 80% 70% 60% 50%
 Note background opacity      ▸ 100% (opaque) 90% 80% 70% 60% 50%
+Public holidays              ▸ ✓ Taiwan  ✓ Japan  ─ Update now
 ──────────
 About
 ✓ Start at login
@@ -445,6 +430,7 @@ On quit:
   - "每年循環" (every year): January to December, as "03/05" or "12/24–12/31";
   - "一般事件" (other events): by end date, latest first, as "2026/12/22", "2026/12/24–12/31" or "2026/12/30–2027/01/02". On the same end date: all-day events, then the later time first.
 - Each row has the date, the title and a trash can. Clicking the row opens the event in the editor, beside the overview. The trash can asks first ("確定刪除？", Really delete?) and deletes on a second click within 3 seconds.
+- If an event can't be deleted (the file cannot be written), a red line at the bottom says why, until the next click on a trash can or change of the list.
 - It can't add events. It redraws when the events change.
 
 ### 5.7 Visual style
@@ -454,7 +440,6 @@ On quit:
   - Mac: the system font (PingFang)
   - Windows: Microsoft JhengHei UI / Segoe UI
 - **Notes**: light paper colors; opacity likewise applies only to the background.
-- In phase 2 I'll first show you the screens, then fine-tune the colors.
 
 ---
 
@@ -465,7 +450,7 @@ On quit:
 2. Nothing animates and no CSS transition runs while idle.
 3. No frontend framework; each window loads only the JS/CSS it needs.
 4. Only the calendar and the notes stay open; the editor is destroyed after use; the popup is made once and reused.
-5. No external network resources. The CSP allows only local resources (`default-src 'self'`).
+5. No external network resources. The CSP allows only local resources (`default-src 'self'`). The one exception, only in Rust, is the update of the public holidays (section 7, phase 9).
 6. Rust release builds are optimized for size: `opt-level="s"`, `lto=true`, `codegen-units=1`, `strip=true`, `panic="abort"`.
 
 **Targets** (Mac, calendar + 5 notes, measured after 1 minute idle)
@@ -650,7 +635,9 @@ You approved this plan on 2026-12-22.
 
 **Problem**: after installing a new build over a running copy and starting it from the installer's last page, the first click on a date hung DeskPebble. After a restart all was well.
 
-**What your tests showed**: no hang when DeskPebble was quit from the menu before installing, and none when the new copy was started a minute later from the Start menu. So it seems to take both: the old copy closed by the installer, and an early start of the new one. The exact mechanism is not known; the best guess is that WebView2 processes of the old copy were still using the shared data folder.
+**What your tests showed**: no hang when DeskPebble was quit from the menu before installing, and none when the new copy was started a minute later from the Start menu. So it seems to take both: the old copy closed by the installer, and an early start of the new one. The exact mechanism is not known; the best guess is that WebView2 processes of the old copy were still using the shared data folder. (The second test changed two things, the wait and the way it was started, so which of them matters is open.)
+
+**How the installer closes the old copy** (read in Tauri CLI 2.13.1, `process.nsh`, and tao 0.38.0, `event_loop.rs`): the Restart Manager sends `WM_ENDSESSION`, and tao then calls `std::process::exit(0)` at once. Our `quit` (`tray.rs`) does not run, so the notes are not asked to save the last half second of typing either. It is not the deadlock of a synchronous command that builds a window: `open_editor` is `async`.
 
 **Fix**: make every install like the first test.
 - `--quit` (`main.rs`): a second copy started with it makes the running one quit as from the menu, notes saved first. When none runs, nothing opens.
@@ -770,6 +757,7 @@ The lunar dates must come from this table, not from the system's or a library's 
   - The calendar keeps the holidays it had; a country that worked is updated all the same.
 - A year not published yet is no failure: Taiwan's next year is expected from September on, Japan's from March on.
 - Each update fetches this year and the next. No new timer: the calendar's day-change check (at most once an hour) and the start of the app tell Rust to look at the date.
+- An update by itself waits 60 s before it fetches: right after logging in or waking up, the network may not be there yet, and a failure uses up the day's only try. (Added on 2026-12-27, appendix O.)
 
 **Network: the one exception to "no network"**
 - When: only in the two cases above. Every request goes through one function, which needs to be told which of the two it is.
@@ -808,8 +796,8 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 ## 8. Testing
 
 - **Automated tests**
-  - Rust: `cargo test`, covering store (atomic writes, `.bak` recovery, version upgrades) and model validation.
-  - Frontend: Node's built-in test runner (`npm test`, no extra packages), covering `markdown.ts` (round trips) and `dates.ts` (month grid, week numbers).
+  - Rust: `cargo test`, covering store (atomic writes, `.bak` recovery, version upgrades), model validation, the days an event shows on, window positions, and the public holidays (rules, reading and refusing files, when to update).
+  - Frontend: Node's built-in test runner (`npm test`, no extra packages), covering `markdown.ts` (round trips), `dates.ts` (month grid, week numbers), categories and holiday marks.
 - **Manual tests**: desktop-layer behavior can only be checked by hand, so the checklists in the appendices are ticked off item by item.
 - **Resource measurements**: the measuring script runs at the end of every phase, and the numbers are recorded.
 
@@ -869,7 +857,7 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 - [ ] Windows sit above the desktop icons and below normal windows
 - [ ] After Win+D and the "Show desktop" button at the far right of the taskbar, the windows are still there
 - [ ] After restarting "Windows Explorer", the calendar and notes are still there (or come back by themselves within about 2 s), and Win+D afterwards doesn't hide them
-- [ ] Not in the taskbar or Alt+Tab; the notification area icon and menu work
+- [ ] Not in the taskbar or Alt+Tab, also after locking, unlocking, "隱藏全部" (Hide all) and "顯示全部" (Show all), and while the hover popup shows; the notification area icon and menu work
 
 **Editing and format**
 - [ ] Notes accept Chinese input (Zhuyin / New Zhuyin); Ctrl+C/V/X/Z/A/B/K all work
@@ -877,7 +865,7 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 
 **Position and lock**
 - [ ] Dragging, resizing and locking all work; at 100% / 125% / 150% display scaling, positions and sizes are correct
-- [ ] Multiple monitors (if any): after moving a window to another screen and restarting, its position is correct
+- [ ] Multiple monitors (if any): after moving a window to another screen and restarting, its position is correct; the hover popup and the toast show on the calendar's screen, also for dates under the taskbar
 
 **Calendar**
 - [ ] Adding, changing and deleting events; the popup works
@@ -1295,3 +1283,33 @@ The design is in section 7. Also fixed: while unlocked, the "固定位置" (Lock
 
 ### Still to confirm
 - Windows: all of phase 9, "立即更新" first (it uses `System32\curl.exe`).
+
+## Appendix O: third full code review (2026-12-27)
+
+All Rust and frontend files, the configuration, the scripts and the documents were read again, phase 9 for the first time. Fixed:
+
+| Problem | Impact | Fix |
+|---|---|---|
+| Windows: the window library (tao 0.38.0) writes all window styles again whenever a window is shown, hidden, locked or unlocked, so the tool-window style was gone as soon as a window first showed | Only the other settings (`skip_taskbar`, the desktop window as owner) kept the calendar and notes out of the taskbar and Alt+Tab. You saw nothing wrong on 2026-12-18 (from reading the code) | `make_tool_window` again after every show, lock and unlock, also for the hover popup |
+| The screen for the hover popup and the toast was looked up by its usable area only | With two screens: for a date under the Dock or the taskbar, the popup could open on the other screen (from reading the code) | `pick_screen`: the whole screen counts, the one of the calendar (or of the window with the toast) first |
+| macOS: a window was placed with the scale of the screen it was on, not of the one it goes to | With screens of different scales (say Retina and not), windows, editor and popup could open in the wrong place (from reading tao) | `desktop::move_window` |
+| An update of the holidays by itself ran as soon as the calendar had loaded | Right after logging in there may be no network yet; the failure used up the day's only try, so a computer started every morning might never update | It waits 60 s first |
+| The event overview said nothing when an event could not be deleted | The event just stayed in the list | A red line at the bottom with the reason |
+| Small ones | A date with an extra part (`2027/x/1/1`) in Japan's file was accepted; outdated comments; six warnings of the code checker (clippy) | Refused; corrected; none left |
+
+Known limit: `notes.json` and `settings.json` do not say which screen a position belongs to. On macOS with screens of different scales, a saved position can fit two screens; the main one is then taken, as before.
+
+Documents: this plan's status, command table, data files, menu and checklists brought up to date; the copy of the source layout replaced by a link; the weekdays in the calendar drawings corrected (14 December 2026 is a Monday); doc/handoff.md cut to about half.
+
+### Checks (2026-12-27)
+- 83 Rust tests (4 new: the screen of the popup, the scale of a window's screen) and 46 frontend tests pass; the TypeScript check and clippy have nothing to say. The Windows code was type-checked on the Mac without errors or warnings (not built, not run).
+- The table of lunar dates, Tomb Sweeping Day and equinoxes was calculated again in another way: all the same, but for Lunar New Year 2027 and 2030, where the system's Chinese calendar is a day off (new moon close to midnight; 6 February 2027 is in the official file).
+- In a test copy with its own data folder, by the AI (this time it could take pictures of the windows): the calendar and a note opened where they were saved, and a note saved off the screen came back; the editor opened 10 px right of the calendar; with writing blocked, "刪除" (Delete) kept the event and showed the error; with writing possible, the toast showed exactly in the middle of the editor. With no `holidays.json`, both countries were fetched about a minute after the start, not at once.
+- The hover popup, with the calendar at the very bottom of the screen: for three dates it opened at the middle of the date and ended exactly at the top of the Dock. This was a throwaway copy whose calendar page hovers the dates by itself, with the same Rust code; not a real mouse.
+- The overview's red line: the built page, drawn by the system's WebKit with a delete that fails. It shows the reason, the event stays, and the next click on a trash can hides it. Not seen in the app, since only the native menu opens the overview.
+- Your installed DeskPebble updated by itself on 2026-12-27: the second fetch was the same as the first one, so the official 2027 data of both countries is in use.
+
+### For you to confirm
+- macOS: rest the mouse on a date with an event or a holiday: the popup opens beside it, as before.
+- With two screens (either system): the popup and the toast open on the calendar's screen, also with the calendar at the very bottom; after a restart every window is where it was.
+- Windows: appendix B, above all the taskbar and Alt+Tab after locking, unlocking, "隱藏全部" (Hide all) and "顯示全部" (Show all).

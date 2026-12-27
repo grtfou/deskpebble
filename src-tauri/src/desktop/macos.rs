@@ -78,12 +78,13 @@ pub fn route_mouse_past_input_method(window: &WebviewWindow) {
         ONCE.call_once(|| unsafe {
             // wry's subclass; its runtime name includes the wry version.
             let class = (*view).class() as *const AnyClass as *mut AnyClass;
-            let input_context: unsafe extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject =
-                input_context;
-            ffi::class_addMethod(class, sel!(inputContext), transmute(input_context), c"@@:".as_ptr());
-            let mouse: unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) = mouse_event;
+            type Getter = unsafe extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject;
+            type Handler = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject);
+            let input_context = transmute::<Getter, Imp>(input_context);
+            ffi::class_addMethod(class, sel!(inputContext), input_context, c"@@:".as_ptr());
+            let mouse = transmute::<Handler, Imp>(mouse_event);
             for name in [sel!(mouseMoved:), sel!(mouseDragged:), sel!(mouseDown:), sel!(mouseUp:)] {
-                ffi::class_addMethod(class, name, transmute(mouse), c"v@:@".as_ptr());
+                ffi::class_addMethod(class, name, mouse, c"v@:@".as_ptr());
             }
         });
     });

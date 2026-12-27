@@ -2,7 +2,7 @@
 
 English | [繁體中文](windows-build.zh-TW.md)
 
-The phase 5 code (`src-tauri/src/desktop/win.rs`) compiles only on Windows; it can't be checked on a Mac. Follow the steps below to build and test it on the Win10 work PC. If you get compile errors, just paste me the full error message.
+The Windows-only code (`src-tauri/src/desktop/win.rs`) can only be type-checked on a Mac, not built or tested. Follow the steps below to build and test it on the Win10 work PC. If you get compile errors, just paste me the full error message.
 
 If this is your first build on Windows, the [beginner guide](guide/build-windows.md) explains every step in detail, with common errors. This document is the short version for developers, plus the full test checklist.
 
@@ -92,7 +92,7 @@ npm run tauri build -- --no-bundle
 
 | What | Where |
 |---|---|
-| Data files (events, notes, settings) | `%APPDATA%\com.deskpebble.desktop\` |
+| Data files (events, notes, settings, fetched holidays) | `%APPDATA%\com.deskpebble.desktop\` |
 | Error log (errors from the pages and the app itself) | `%LOCALAPPDATA%\com.deskpebble.desktop\logs\deskpebble.log` |
 | Start at login | DeskPebble under the registry key `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` |
 

@@ -122,3 +122,16 @@ button:focus-visible {
   margin: 0;
   color: #888;
 }
+
+/* Why an event was not deleted: at the bottom of the window, over the list. */
+#problem {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 6px 14px;
+  background: #fdecea;
+  color: #a02a1e;
+  border-top: 1px solid #f0c4be;
+}

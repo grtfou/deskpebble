@@ -12,7 +12,7 @@ The calendar and the notes stay on the desktop, so they never cover the windows 
 It works on these computers:
 
 - **macOS**: tested on Macs with Intel chips.
-- **Windows 10**: still being tested.
+- **Windows 10**: the first version works; the newest features have not been tried there yet.
 
 ## Documentation
 
@@ -22,7 +22,7 @@ It works on these computers:
 | Build DeskPebble myself on a Mac | [Build on a Mac](docs/guide/build-mac.md) |
 | Build DeskPebble myself on Windows 10 | [Build on Windows 10](docs/guide/build-windows.md) |
 | Fully test DeskPebble on Windows 10 and report the results | [Windows test checklist](docs/windows-build.md) |
-| Understand how the program is designed | [Implementation plan](docs/implementation-plan.md) |
+| Understand how the program is designed | [Project overview](doc/project.md) (short), [implementation plan](docs/implementation-plan.md) (every detail) |
 
 "Building" means turning the code (text written for people to read) into a program the computer can run directly. DeskPebble has no ready-made installer to download, so follow the guides above to build it yourself.
 

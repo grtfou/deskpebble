@@ -16,6 +16,7 @@ mod source;
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -262,7 +263,13 @@ pub fn is_updating() -> bool {
     UPDATING.load(Ordering::Relaxed)
 }
 
-/// The calendar has started, or a new day has: fetch if today is a day for it.
+/// How long an update by itself waits first: right after logging in or
+/// waking up, the network may not be there yet, and a failure would use up
+/// the day's only try.
+const NETWORK_WAIT: Duration = Duration::from_secs(60);
+
+/// The calendar has started, or a new day has: if today is a day for it,
+/// fetch in a minute (`run` then checks again).
 pub fn day_started(app: &AppHandle) {
     let today = model::today_in_taiwan();
     let due = {
@@ -271,7 +278,11 @@ pub fn day_started(app: &AppHandle) {
         COUNTRIES.into_iter().any(|c| is_due(file.of(c), &today))
     };
     if due {
-        update(app, Why::UpdateDay);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(NETWORK_WAIT);
+            update(&app, Why::UpdateDay);
+        });
     }
 }
 

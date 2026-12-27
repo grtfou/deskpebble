@@ -2,7 +2,7 @@
 
 [English](windows-build.md) | 繁體中文
 
-第 5 階段的程式碼（`src-tauri/src/desktop/win.rs`）只會在 Windows 上編譯，Mac 上無法檢查。請照下面的步驟在 Win10 工作機上編譯和測試。如果出現編譯錯誤，把完整的錯誤訊息貼給我就好。
+Windows 專屬的程式碼（`src-tauri/src/desktop/win.rs`）在 Mac 上只能做型別檢查，不能編譯成程式或測試。請照下面的步驟在 Win10 工作機上編譯和測試。如果出現編譯錯誤，把完整的錯誤訊息貼給我就好。
 
 第一次在 Windows 上編譯的話，[入門教學](guide/build-windows.zh-TW.md)有每一步的詳細說明和常見錯誤；這份文件是給開發者的精簡版，加上完整的測試清單。
 
@@ -92,7 +92,7 @@ npm run tauri build -- --no-bundle
 
 | 內容 | 位置 |
 |---|---|
-| 資料檔（事件、便條、設定） | `%APPDATA%\com.deskpebble.desktop\` |
+| 資料檔（事件、便條、設定、抓來的假日） | `%APPDATA%\com.deskpebble.desktop\` |
 | 錯誤紀錄（網頁和程式本身的錯誤） | `%LOCALAPPDATA%\com.deskpebble.desktop\logs\deskpebble.log` |
 | 開機啟動 | 登錄檔 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` 裡的 DeskPebble |
 
