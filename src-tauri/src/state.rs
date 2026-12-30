@@ -7,14 +7,22 @@ use std::sync::Mutex;
 use crate::applog::log_error;
 use crate::holidays::HolidaysFile;
 use crate::model::{EventsFile, NotesFile, Settings};
-use crate::store::{Document, Loaded, Store};
+use crate::store::{encode_file, Document, Loaded, Store};
 
 pub struct AppState {
-    store: Store,
+    pub store: Store,
     pub events: Mutex<EventsFile>,
     pub notes: Mutex<NotesFile>,
     pub settings: Mutex<Settings>,
     pub holidays: Mutex<HolidaysFile>,
+}
+
+/// What an import replaces, all at once.
+#[derive(Clone)]
+pub struct Everything {
+    pub events: EventsFile,
+    pub notes: NotesFile,
+    pub settings: Settings,
 }
 
 impl AppState {
@@ -58,6 +66,39 @@ impl AppState {
             format!("無法存檔，請再試一次（{err}）")
         })?;
         *guard = next;
+        Ok(result)
+    }
+
+    /// All events, notes and settings as they are now.
+    pub fn everything(&self) -> Everything {
+        Everything {
+            events: self.events.lock().unwrap().clone(),
+            notes: self.notes.lock().unwrap().clone(),
+            settings: self.settings.lock().unwrap().clone(),
+        }
+    }
+
+    /// Changes events, notes and settings as one, under all their locks: if
+    /// `change` or writing any of the files fails, everything stays as it
+    /// was. Nothing else holds two of these locks at a time.
+    pub fn change_everything<R>(&self, change: impl FnOnce(&mut Everything) -> Result<R, String>) -> Result<R, String> {
+        let (mut events, mut notes, mut settings) =
+            (self.events.lock().unwrap(), self.notes.lock().unwrap(), self.settings.lock().unwrap());
+        let mut next =
+            Everything { events: events.clone(), notes: notes.clone(), settings: settings.clone() };
+        let result = change(&mut next)?;
+        let write = || {
+            self.store.save_all(&[
+                (EventsFile::FILE, encode_file(&next.events)?),
+                (NotesFile::FILE, encode_file(&next.notes)?),
+                (Settings::FILE, encode_file(&next.settings)?),
+            ])
+        };
+        write().map_err(|err| {
+            log_error!("cannot save an import: {err}");
+            format!("無法存檔，請確認磁碟空間足夠，再試一次。原本的資料沒有改變。（{err}）")
+        })?;
+        (*events, *notes, *settings) = (next.events, next.notes, next.settings);
         Ok(result)
     }
 }

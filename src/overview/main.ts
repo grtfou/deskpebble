@@ -2,8 +2,9 @@ import "../shared/errors";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type EventItem } from "../shared/api";
-import { fullRange, shortRange } from "../shared/dates";
+import { fullRange, monthlyRange, shortRange } from "../shared/dates";
 
+const monthly = document.getElementById("monthly")!;
 const yearly = document.getElementById("yearly")!;
 const others = document.getElementById("others")!;
 const empty = document.getElementById("empty")!;
@@ -43,8 +44,9 @@ function clickTrash(button: HTMLButtonElement, e: EventItem): void {
   armed = { button, timer: window.setTimeout(disarm, 3000) };
 }
 
-/** A yearly event has no year of its own. */
+/** An event that repeats has no year (or month) of its own. */
 function dateText(e: EventItem): string {
+  if (e.repeat === "monthly") return monthlyRange(e.date, e.endDate);
   return e.repeat === "yearly" ? shortRange(e.date, e.endDate) : fullRange(e.date, e.endDate);
 }
 
@@ -89,8 +91,9 @@ async function load(): Promise<void> {
   disarm();
   problem.hidden = true;
   const scroll = document.body.scrollTop;
+  fill(monthly, events.filter((e) => e.repeat === "monthly"));
   fill(yearly, events.filter((e) => e.repeat === "yearly"));
-  fill(others, events.filter((e) => e.repeat !== "yearly"));
+  fill(others, events.filter((e) => e.repeat !== "monthly" && e.repeat !== "yearly"));
   empty.hidden = events.length > 0;
   document.body.scrollTop = scroll;
 }

@@ -1,5 +1,5 @@
-//! On which days an event shows. An event is stored once, also when it
-//! lasts several days or comes back every year; this is the only place
+//! On which days an event shows. An event is stored once, also when it lasts
+//! several days or comes back every month or year; this is the only place
 //! that works out its dates, so the calendar, the editor's list and the
 //! hover popup always agree.
 //!
@@ -11,9 +11,9 @@ use std::cmp::Reverse;
 
 use serde::Serialize;
 
-use crate::model::{is_leap, Event, YEARLY};
+use crate::model::{days_in_month, Event, MONTHLY, YEARLY};
 
-/// One showing of an event: this year's, for a yearly one.
+/// One showing of an event: this month's or year's, for one that repeats.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Occurrence {
     #[serde(flatten)]
@@ -40,19 +40,24 @@ pub fn between(events: &[Event], from: &str, to: &str) -> Vec<Occurrence> {
     list
 }
 
-/// Every event once, in the overview's order: first the yearly ones,
-/// January to December; then the others by their last day, latest first
-/// (on the same day: all-day events, due when the day ends, then the
-/// later time first).
+/// Every event once, in the overview's order: first the monthly ones, by
+/// day; then the yearly ones, January to December; then the others by their
+/// last day, latest first (on the same day: all-day events, due when the day
+/// ends, then the later time first).
 pub fn overview(events: &[Event]) -> Vec<Event> {
-    let (mut yearly, mut others): (Vec<Event>, Vec<Event>) = events.iter().cloned().partition(is_yearly);
-    yearly.sort_by_cached_key(|e| (e.date.get(5..).map(str::to_string), e.time.clone(), e.title.clone()));
+    let (mut monthly, rest): (Vec<Event>, Vec<Event>) = events.iter().cloned().partition(|e| repeats(e, MONTHLY));
+    let (mut yearly, mut others): (Vec<Event>, Vec<Event>) = rest.into_iter().partition(|e| repeats(e, YEARLY));
+    // From the day on for a monthly event, from the month on for a yearly one.
+    for (list, from) in [(&mut monthly, 8), (&mut yearly, 5)] {
+        list.sort_by_cached_key(|e| (e.date.get(from..).map(str::to_string), e.time.clone(), e.title.clone()));
+    }
     others.sort_by_cached_key(|e| {
         let time = e.time.clone().unwrap_or_else(|| "24:00".into());
         (Reverse((last_day(e).to_string(), time)), e.title.clone())
     });
-    yearly.append(&mut others);
-    yearly
+    monthly.append(&mut yearly);
+    monthly.append(&mut others);
+    monthly
 }
 
 /// Whether an event from `date` to `end` would still run when it starts
@@ -61,8 +66,18 @@ pub fn overlaps_next_year(date: &str, end: &str) -> bool {
     year(date).and_then(|y| in_year(date, y + 1)).is_some_and(|next| *end >= *next)
 }
 
-fn is_yearly(event: &Event) -> bool {
-    event.repeat.as_deref() == Some(YEARLY)
+/// The same for a monthly event, in every month: the shortest has 28 days.
+pub fn overlaps_next_month(date: &str, end: &str) -> bool {
+    let (Some(first), Some(last), Some(start_day), Some(end_day)) = (month(date), month(end), day(date), day(end))
+    else {
+        return false;
+    };
+    let months = last.saturating_sub(first);
+    months > 1 || (months == 1 && end_day >= start_day.min(28))
+}
+
+fn repeats(event: &Event, how: &str) -> bool {
+    event.repeat.as_deref() == Some(how)
 }
 
 /// An end before the start (a hand-edited file) counts as one day.
@@ -74,18 +89,24 @@ fn last_day(event: &Event) -> &str {
 fn dates(event: &Event, from: &str, to: &str) -> Vec<(String, String)> {
     let (first, last) = (event.date.as_str(), last_day(event));
     let touches = |start: &str, end: &str| start <= to && end >= from;
-    if !is_yearly(event) {
-        return if touches(first, last) { vec![(first.into(), last.into())] } else { vec![] };
-    }
-    let (Some(first_year), Some(last_year), Some(from_year), Some(to_year)) =
-        (year(first), year(last), year(from), year(to))
+    // How a date's period (its year or month) is counted, and the same date
+    // in another one.
+    type Period = (fn(&str) -> Option<u32>, fn(&str, u32) -> Option<String>);
+    let (number, date_in): Period = match event.repeat.as_deref() {
+        Some(MONTHLY) => (month, in_month),
+        Some(YEARLY) => (year, in_year),
+        _ => return if touches(first, last) { vec![(first.into(), last.into())] } else { vec![] },
+    };
+    let (Some(first_number), Some(last_number), Some(from_number), Some(to_number)) =
+        (number(first), number(last), number(from), number(to))
     else {
         return vec![];
     };
-    // 1 when the event runs over New Year: last year's may still be on.
-    let over = last_year - first_year;
-    (first_year.max(from_year.saturating_sub(over))..=to_year)
-        .filter_map(|y| Some((in_year(first, y)?, in_year(last, y + over)?)))
+    // 1 when the event runs over New Year (or into the next month): the last
+    // one may still be on.
+    let over = last_number.saturating_sub(first_number);
+    (first_number.max(from_number.saturating_sub(over))..=to_number)
+        .filter_map(|n| Some((date_in(first, n)?, date_in(last, n + over)?)))
         .filter(|(start, end)| touches(start, end))
         .collect()
 }
@@ -94,19 +115,38 @@ fn year(date: &str) -> Option<u32> {
     date.get(..4)?.parse().ok()
 }
 
+fn day(date: &str) -> Option<u32> {
+    date.get(8..)?.parse().ok()
+}
+
+/// Months since January of the year 0.
+fn month(date: &str) -> Option<u32> {
+    let month: u32 = date.get(5..7)?.parse().ok()?;
+    // Not more than a date of four digits can have.
+    year(date).filter(|y| *y <= 9999 && (1..=12).contains(&month)).map(|y| y * 12 + month - 1)
+}
+
+/// The same day in another month (see `month`), or that month's last day
+/// when it has no such day.
+fn in_month(date: &str, month: u32) -> Option<String> {
+    let (year, month) = (month / 12, month % 12 + 1);
+    let day = day(date)?.min(days_in_month(year, month));
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
 /// The same month and day in another year; 29 February becomes the 28th
 /// when that year has no 29th.
 fn in_year(date: &str, year: u32) -> Option<String> {
-    let day = match date.get(5..)? {
-        "02-29" if !is_leap(year) => "02-28",
-        day => day,
-    };
-    Some(format!("{year:04}-{day}"))
+    in_month(date, year.checked_mul(12)? + month(date)? % 12)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn monthly(title: &str, date: &str, end: Option<&str>) -> Event {
+        Event { repeat: Some(MONTHLY.into()), ..event(title, date, end, false) }
+    }
 
     fn event(title: &str, date: &str, end: Option<&str>, yearly: bool) -> Event {
         Event {
@@ -118,6 +158,7 @@ mod tests {
             title: title.into(),
             note: None,
             category: None,
+            notify: true,
             created_at: String::new(),
             updated_at: String::new(),
         }
@@ -207,6 +248,65 @@ mod tests {
     }
 
     #[test]
+    fn monthly_event_shows_from_its_first_month_on() {
+        let e = monthly("a", "2026-12-05", None);
+        assert!(shown(&e, "2026-11-01", "2026-11-30").is_empty());
+        assert_eq!(shown(&e, "2026-11-29", "2027-01-09"), ["2026-12-05 2026-12-05", "2027-01-05 2027-01-05"]);
+        assert_eq!(shown(&e, "2051-03-05", "2051-03-05"), ["2051-03-05 2051-03-05"]);
+        assert!(shown(&e, "2051-03-06", "2051-04-04").is_empty());
+    }
+
+    #[test]
+    fn monthly_event_on_a_day_some_months_lack() {
+        let e = monthly("a", "2027-01-31", None);
+        assert_eq!(
+            shown(&e, "2027-01-01", "2027-05-31"),
+            [
+                "2027-01-31 2027-01-31",
+                "2027-02-28 2027-02-28",
+                "2027-03-31 2027-03-31", // from the stored date, not from February's
+                "2027-04-30 2027-04-30",
+                "2027-05-31 2027-05-31",
+            ]
+        );
+        assert_eq!(shown(&e, "2028-02-01", "2028-02-29"), ["2028-02-29 2028-02-29"]);
+    }
+
+    #[test]
+    fn monthly_multi_day_event_into_the_next_month() {
+        let e = monthly("a", "2026-12-30", Some("2027-01-02"));
+        assert_eq!(shown(&e, "2027-01-01", "2027-01-01"), ["2026-12-30 2027-01-02"]);
+        assert!(shown(&e, "2026-12-01", "2026-12-02").is_empty(), "not before its first month");
+        assert_eq!(
+            shown(&e, "2027-02-01", "2027-03-02"),
+            ["2027-01-30 2027-02-02", "2027-02-28 2027-03-02"],
+            "two showings touch one range"
+        );
+        let same = monthly("b", "2027-01-30", Some("2027-01-31"));
+        assert_eq!(shown(&same, "2027-02-01", "2027-02-28"), ["2027-02-28 2027-02-28"]);
+    }
+
+    #[test]
+    fn a_monthly_event_may_not_overlap_itself() {
+        assert!(!overlaps_next_month("2027-01-01", "2027-01-31"));
+        assert!(!overlaps_next_month("2026-12-15", "2027-01-14"));
+        assert!(overlaps_next_month("2026-12-15", "2027-01-15"));
+        // In February it starts on the 28th.
+        assert!(!overlaps_next_month("2027-01-31", "2027-02-27"));
+        assert!(overlaps_next_month("2027-01-31", "2027-02-28"));
+        assert!(overlaps_next_month("2027-01-31", "2027-03-01"));
+        // The longest ones allowed never overlap, in any month.
+        for start in 1..=31 {
+            let e = monthly("a", &format!("2027-01-{start:02}"), Some(&format!("2027-02-{:02}", start.min(28) - 1)));
+            if start == 1 {
+                continue; // it would end on "02-00"
+            }
+            let all = between(&[e], "2027-01-01", "2032-12-31");
+            assert!(all.len() > 70 && all.windows(2).all(|w| w[0].end < w[1].start), "from the {start}th");
+        }
+    }
+
+    #[test]
     fn a_days_list_is_by_time_also_for_events_that_began_earlier() {
         let events = [
             at("14:30", event("range", "2026-12-24", Some("2026-12-31"), false)),
@@ -228,10 +328,13 @@ mod tests {
             event("whole day", "2026-12-22", None, false),
             event("long", "2026-12-01", Some("2026-12-31"), false),
             event("new year", "2030-01-01", None, true),
+            monthly("rent", "2026-12-31", None),
+            at("10:00", monthly("bill at ten", "2027-03-05", None)),
+            monthly("bill", "2027-04-05", None),
         ];
         assert_eq!(
             titles(&overview(&events)),
-            ["new year", "birthday", "long", "whole day", "late", "early", "past"]
+            ["bill", "bill at ten", "rent", "new year", "birthday", "long", "whole day", "late", "early", "past"]
         );
     }
 
@@ -240,13 +343,17 @@ mod tests {
         let odd = [
             event("no date", "", None, true),
             event("text", "生日快樂", Some("xx"), true),
+            monthly("monthly text", "生日快樂", Some("xx")),
+            monthly("no such month", "2026-13-01", None),
+            event("no such month", "2026-00-01", None, true),
+            monthly("huge year", "99999999-01-01", None),
             event("backwards", "2026-12-14", Some("2026-12-01"), false),
             Event { repeat: Some("weekly".into()), ..event("unknown repeat", "2026-12-14", None, false) },
         ];
         let day = between(&odd, "2026-12-14", "2026-12-14");
         assert_eq!(titles(day.iter().map(|o| &o.event)), ["backwards", "unknown repeat"]);
         assert!(between(&odd, "2026-12-01", "2026-12-13").is_empty());
-        assert_eq!(overview(&odd).len(), 4, "the overview still lists them, so they can be deleted");
+        assert_eq!(overview(&odd).len(), odd.len(), "the overview still lists them, so they can be deleted");
         assert_eq!(between(&odd, "", "x").len(), 2, "an odd range does no harm either");
     }
 

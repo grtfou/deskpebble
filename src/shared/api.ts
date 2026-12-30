@@ -14,7 +14,7 @@ export interface EventItem {
   date: string;
   /** The last day of a multi-day event (included), or null. */
   endDate: string | null;
-  /** "yearly" or null. */
+  /** "monthly", "yearly" or null. */
   repeat: string | null;
   /** On each day of the event; null for all day. */
   time: string | null;
@@ -26,7 +26,8 @@ export interface EventItem {
 
 /** Mirrors `occurrences::Occurrence`: one showing of an event. */
 export interface Occurrence extends EventItem {
-  /** First and last day of this showing (this year's, for a yearly event). */
+  /** First and last day of this showing (this month's or year's, for an event
+   *  that repeats). */
   start: string;
   end: string;
 }
@@ -78,10 +79,32 @@ export interface EditorTarget {
   id: string | null;
 }
 
+/** Mirrors `snapshot::Changes`: what a merge would do. */
+export interface MergeChanges {
+  addedEvents: number;
+  updatedEvents: number;
+  addedNotes: number;
+  updatedNotes: number;
+}
+
+/** Mirrors `transfer::Found`: what an export file holds. */
+export interface FoundImport {
+  events: number;
+  notes: number;
+  eventsHere: number;
+  notesHere: number;
+  /** Null when there would be too much after merging. */
+  merge: MergeChanges | null;
+}
+
 export interface NoteView {
   content: string;
   color: string;
 }
+
+/** One spelling for each character, however it was typed: the same password
+ *  then gives the same key on every device. */
+const password = (typed: string) => typed.normalize("NFC");
 
 /** Typed wrappers for the Rust commands (`commands.rs`). */
 export const api = {
@@ -113,4 +136,14 @@ export const api = {
   placeTooltip: (seq: number, width: number, height: number) => invoke<void>("place_tooltip", { seq, width, height }),
   /** The toast `seq` has faded out. */
   toastDone: (seq: number) => invoke<void>("toast_done", { seq }),
+  /** False if the user went back from choosing a place. */
+  exportData: (typed: string) => invoke<boolean>("export_data", { password: password(typed) }),
+  /** The name of the file the user chose, or null. */
+  chooseImport: () => invoke<string | null>("choose_import"),
+  openImport: (typed: string) => invoke<FoundImport>("open_import", { password: password(typed) }),
+  runImport: (how: "merge" | "replace") => invoke<void>("run_import", { how }),
+  forgetImport: () => invoke<void>("forget_import"),
+  /** When the last import was (UTC), if it can be undone. */
+  lastImport: () => invoke<string | null>("last_import"),
+  undoImport: () => invoke<void>("undo_import"),
 };

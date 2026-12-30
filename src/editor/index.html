@@ -20,7 +20,13 @@
         <label class="check"><input id="multi" type="checkbox" />連續事件</label>
         <label class="row" id="end-row" hidden>結束日<input id="end" type="date" max="9999-12-31" /></label>
       </div>
-      <label class="check"><input id="yearly" type="checkbox" />循環事件（每年）</label>
+      <div class="row">
+        <label class="check"><input id="repeat" type="checkbox" />循環事件</label>
+        <span class="row" id="repeat-row" role="radiogroup" aria-label="循環方式" hidden>
+          <label class="check"><input id="monthly" name="repeat" type="radio" />每月</label>
+          <label class="check"><input id="yearly" name="repeat" type="radio" />每年</label>
+        </span>
+      </div>
       <label class="row">時間<input id="time" type="time" /><span class="hint">留空表示整天</span></label>
       <fieldset class="category">
         <legend>類別</legend>

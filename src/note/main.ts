@@ -348,13 +348,27 @@ void listen<number>("note-opacity", (e) => {
   panel.style.setProperty("--bg-alpha", String(e.payload));
 });
 
-async function start(): Promise<void> {
-  const settings = await installFrame(panel);
-  panel.style.setProperty("--bg-alpha", String(settings.noteOpacity));
+/** Shows the note as it is stored, instead of what the page has. */
+async function load(): Promise<void> {
   const note = await api.getNote(id);
+  window.clearTimeout(timer);
+  timer = undefined;
   panel.dataset.color = note.color;
   renderInto(body, parse(note.content), document);
   saved = toMarkdown(body);
+}
+
+// An import has changed this note.
+void win.listen("note-replaced", () => {
+  closeLinkBox(false);
+  warning.hidden = true;
+  void load();
+});
+
+async function start(): Promise<void> {
+  const settings = await installFrame(panel);
+  panel.style.setProperty("--bg-alpha", String(settings.noteOpacity));
+  await load();
 }
 
 void start();

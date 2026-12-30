@@ -19,11 +19,12 @@ pub const DEFAULT_NOTE_COLOR: &str = "yellow";
 pub const EVENT_CATEGORIES: [&str; 11] =
     ["important", "holiday", "travel", "fun", "party", "medical", "business", "work", "todo", "shopping", "personal"];
 
-/// The one value of `Event::repeat` so far.
+/// The values of `Event::repeat`.
+pub const MONTHLY: &str = "monthly";
 pub const YEARLY: &str = "yearly";
 
-const MAX_TITLE_CHARS: usize = 200;
-const MAX_EVENT_NOTE_CHARS: usize = 2_000;
+pub const MAX_TITLE_CHARS: usize = 200;
+pub const MAX_EVENT_NOTE_CHARS: usize = 2_000;
 pub const MAX_NOTE_CHARS: usize = 100_000;
 
 // ---------------------------------------------------------------- events
@@ -37,8 +38,8 @@ pub struct Event {
     /// The last day of a multi-day event, included; none for one day.
     #[serde(default)]
     pub end_date: Option<String>,
-    /// `YEARLY`, or none. A value this version does not know (from a
-    /// hand-edited file) is kept and taken as none.
+    /// `MONTHLY`, `YEARLY`, or none. A value this version does not know
+    /// (from a hand-edited file) is kept and taken as none.
     #[serde(default)]
     pub repeat: Option<String>,
     /// `HH:mm` (on each day of the event), or none for an all-day event.
@@ -50,8 +51,15 @@ pub struct Event {
     /// no category; saving the event from the editor clears it.
     #[serde(default)]
     pub category: Option<String>,
+    /// Part of the file format, not used by this app: only kept.
+    #[serde(default = "default_notify")]
+    pub notify: bool,
     pub created_at: String,
     pub updated_at: String,
+}
+
+fn default_notify() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -62,24 +70,31 @@ pub struct EventsFile {
 
 impl Document for EventsFile {
     const FILE: &'static str = "events.json";
-    const VERSION: u32 = 3;
+    const VERSION: u32 = 4;
 
-    fn upgrade(from: u32, mut value: Value) -> Result<Value, String> {
-        // Fields each version added; older events have none of them.
-        let added: &[&str] = match from {
-            1 => &["category"],
-            2 => &["endDate", "repeat"],
+    fn upgrade(from: u32, value: Value) -> Result<Value, String> {
+        // Fields each version added, and what older events get for them.
+        // Version 4 also added the value `MONTHLY` of `repeat`.
+        let added: &[(&str, Value)] = match from {
+            1 => &[("category", Value::Null)],
+            2 => &[("endDate", Value::Null), ("repeat", Value::Null)],
+            3 => &[("notify", Value::Bool(true))],
             _ => return Err(format!("no upgrade from version {from}")),
         };
-        if let Some(events) = value.get_mut("events").and_then(Value::as_array_mut) {
-            for event in events.iter_mut().filter_map(Value::as_object_mut) {
-                for field in added {
-                    event.entry(*field).or_insert(Value::Null);
-                }
+        Ok(with_fields(value, "events", added))
+    }
+}
+
+/// Adds the fields `added` to each item of the list `list` that lacks them.
+fn with_fields(mut value: Value, list: &str, added: &[(&str, Value)]) -> Value {
+    if let Some(items) = value.get_mut(list).and_then(Value::as_array_mut) {
+        for item in items.iter_mut().filter_map(Value::as_object_mut) {
+            for (field, default) in added {
+                item.entry(*field).or_insert_with(|| default.clone());
             }
         }
-        Ok(value)
     }
+    value
 }
 
 /// What the event editor sends: no id for a new event.
@@ -120,13 +135,19 @@ impl EventInput {
             }
         }
         let repeat = self.repeat.filter(|r| !r.is_empty());
-        if let Some(r) = &repeat {
-            if r != YEARLY {
-                return Err(format!("沒有這種循環方式：{r}"));
+        let lasts_into_next = |overlaps: fn(&str, &str) -> bool| {
+            end_date.as_ref().is_some_and(|end| overlaps(&self.date, end))
+        };
+        match repeat.as_deref() {
+            None => {}
+            Some(MONTHLY) if lasts_into_next(occurrences::overlaps_next_month) => {
+                return Err("每月循環的事件，長度不能超過一個月".into());
             }
-            if end_date.as_ref().is_some_and(|end| occurrences::overlaps_next_year(&self.date, end)) {
+            Some(YEARLY) if lasts_into_next(occurrences::overlaps_next_year) => {
                 return Err("每年循環的事件，長度不能超過一年".into());
             }
+            Some(MONTHLY | YEARLY) => {}
+            Some(other) => return Err(format!("沒有這種循環方式：{other}")),
         }
         let time = self.time.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
         if let Some(t) = &time {
@@ -164,14 +185,17 @@ pub fn is_date(s: &str) -> bool {
     let (Some(y), Some(m), Some(d)) = (digits(&s[0..4]), digits(&s[5..7]), digits(&s[8..10])) else {
         return false;
     };
-    let days = match m {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+    (1..=12).contains(&m) && (1..=days_in_month(y, m)).contains(&d)
+}
+
+/// `month` is 1 to 12.
+pub fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
         4 | 6 | 9 | 11 => 30,
-        2 if is_leap(y) => 29,
+        2 if is_leap(year) => 29,
         2 => 28,
-        _ => return false,
-    };
-    (1..=days).contains(&d)
+        _ => 31,
+    }
 }
 
 pub fn is_leap(year: u32) -> bool {
@@ -197,11 +221,15 @@ fn digits(s: &str) -> Option<u32> {
 #[serde(rename_all = "camelCase")]
 pub struct Note {
     pub id: String,
-    /// Markdown subset: `**bold**`, `[text](url)`, line breaks, escapes.
+    /// Markdown subset: `**bold**`, `[text](url)`, line breaks, escapes, and
+    /// list marks at the start of a line (see `src/shared/markdown.ts`).
     #[serde(default)]
     pub content: String,
     #[serde(default = "default_note_color")]
     pub color: String,
+    /// Part of the file format, not used by this app: only kept.
+    #[serde(default)]
+    pub hide_from_widget: bool,
     #[serde(flatten)]
     pub geometry: Geometry,
     pub created_at: String,
@@ -231,7 +259,16 @@ pub struct NotesFile {
 
 impl Document for NotesFile {
     const FILE: &'static str = "notes.json";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
+
+    /// Version 2 also added the list marks in `content`; older text stays as
+    /// it is.
+    fn upgrade(from: u32, value: Value) -> Result<Value, String> {
+        match from {
+            1 => Ok(with_fields(value, "notes", &[("hideFromWidget", Value::Bool(false))])),
+            _ => Err(format!("no upgrade from version {from}")),
+        }
+    }
 }
 
 // ---------------------------------------------------------------- settings
@@ -471,7 +508,35 @@ mod tests {
         let file: EventsFile = serde_json::from_value(v3).unwrap();
         assert_eq!((&file.events[0].end_date, &file.events[0].repeat), (&None, &None));
         assert_eq!(file.events[0].category.as_deref(), Some("travel"), "the rest is kept");
-        assert!(EventsFile::upgrade(3, serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn events_file_from_version_3_gets_the_kept_field() {
+        let v3 = serde_json::json!({
+            "events": [
+                { "id": "a", "date": "2026-12-14", "endDate": null, "repeat": "yearly", "time": null, "title": "t",
+                  "note": null, "category": null, "createdAt": "c", "updatedAt": "u" },
+                { "id": "b", "date": "2026-12-14", "title": "t", "notify": false, "createdAt": "c", "updatedAt": "u" }
+            ]
+        });
+        let file: EventsFile = serde_json::from_value(EventsFile::upgrade(3, v3).unwrap()).unwrap();
+        assert!(file.events[0].notify);
+        assert_eq!(file.events[0].repeat.as_deref(), Some(YEARLY), "the rest is kept");
+        assert!(!file.events[1].notify, "a value already there is kept");
+        assert!(EventsFile::upgrade(4, serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn notes_file_from_version_1_keeps_its_text() {
+        let v1 = serde_json::json!({
+            "notes": [{ "id": "a", "content": "- 牛奶", "color": "pink", "x": 5, "y": 6, "width": 200, "height": 210,
+                        "createdAt": "c", "updatedAt": "u" }]
+        });
+        let file: NotesFile = serde_json::from_value(NotesFile::upgrade(1, v1).unwrap()).unwrap();
+        let note = &file.notes[0];
+        assert_eq!((note.content.as_str(), note.hide_from_widget), ("- 牛奶", false));
+        assert_eq!(note.geometry, Geometry { x: 5, y: 6, width: 200.0, height: 210.0 });
+        assert!(NotesFile::upgrade(2, serde_json::json!({})).is_err());
     }
 
     #[test]
@@ -504,6 +569,9 @@ mod tests {
         assert!(repeat("yearly", Some("2027-12-13")).is_ok());
         assert!(repeat("yearly", Some("2027-12-14")).is_err());
         assert!(repeat("", Some("2028-12-14")).is_ok(), "without repeating, any length");
+        assert_eq!(repeat("monthly", None).unwrap().repeat.as_deref(), Some("monthly"));
+        assert!(repeat("monthly", Some("2027-01-13")).is_ok());
+        assert!(repeat("monthly", Some("2027-01-14")).is_err());
     }
 
     #[test]
@@ -563,6 +631,7 @@ mod tests {
             id: "a1".into(),
             content: "**採買**".into(),
             color: "yellow".into(),
+            hide_from_widget: true,
             geometry: Geometry { x: 1200, y: 80, width: 240.0, height: 240.0 },
             created_at: "c".into(),
             updated_at: "u".into(),
@@ -571,6 +640,7 @@ mod tests {
         assert_eq!(v["x"], 1200);
         assert_eq!(v["width"], 240.0);
         assert_eq!(v["createdAt"], "c");
+        assert_eq!(v["hideFromWidget"], true);
         let back: Note = serde_json::from_value(v).unwrap();
         assert_eq!(back, note);
     }

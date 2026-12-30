@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type EditorTarget, type Occurrence } from "../shared/api";
 import { CATEGORIES, badge, findCategory } from "../shared/categories";
-import { addDays, dayHeading, fromIso, isoDate, shortRange, spanText } from "../shared/dates";
+import { addDays, dayHeading, fromIso, isoDate, monthlyRange, shortRange, spanText } from "../shared/dates";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const heading = $("heading");
@@ -15,7 +15,10 @@ const startInput = $<HTMLInputElement>("start");
 const multiBox = $<HTMLInputElement>("multi");
 const endRow = $("end-row");
 const endInput = $<HTMLInputElement>("end");
-const yearlyBox = $<HTMLInputElement>("yearly");
+const repeatBox = $<HTMLInputElement>("repeat");
+const repeatRow = $("repeat-row");
+const monthlyChoice = $<HTMLInputElement>("monthly");
+const yearlyChoice = $<HTMLInputElement>("yearly");
 const timeInput = $<HTMLInputElement>("time");
 const noteInput = $<HTMLTextAreaElement>("note");
 const categoryBox = $("categories");
@@ -96,6 +99,25 @@ multiBox.addEventListener("change", () => {
 });
 startInput.addEventListener("change", showEnd);
 
+// ---- repeating: every month or every year, only while the box is ticked
+
+function setRepeat(repeat: string | null): void {
+  monthlyChoice.checked = repeat === "monthly";
+  // Also the first choice when the box is ticked.
+  yearlyChoice.checked = !monthlyChoice.checked;
+  repeatBox.checked = repeat === "monthly" || repeat === "yearly";
+  repeatRow.hidden = !repeatBox.checked;
+}
+
+function chosenRepeat(): string | null {
+  if (!repeatBox.checked) return null;
+  return monthlyChoice.checked ? "monthly" : "yearly";
+}
+
+repeatBox.addEventListener("change", () => {
+  repeatRow.hidden = !repeatBox.checked;
+});
+
 // ---- text not yet saved: leaving the form asks first
 
 /** The form as it was filled; it has changed when it looks different. */
@@ -109,7 +131,7 @@ function formState(): string {
     titleInput.value,
     startInput.value,
     end,
-    yearlyBox.checked,
+    chosenRepeat(),
     timeInput.value,
     noteInput.value,
     chosenCategory(),
@@ -238,7 +260,7 @@ function edit(e: Occurrence): void {
   // middle of the event, or in a later year.
   startInput.value = e.date;
   setEnd(e.endDate);
-  yearlyBox.checked = e.repeat === "yearly";
+  setRepeat(e.repeat);
   wholeHint.textContent = wholeText(e);
   wholeHint.hidden = !wholeHint.textContent;
   timeInput.value = e.time ?? "";
@@ -261,6 +283,9 @@ function formFilled(): void {
 
 /** What saving and deleting affect, for an event of more than one day. */
 function wholeText(e: Occurrence): string {
+  if (e.repeat === "monthly") {
+    return `儲存和刪除會套用到每一個月${e.endDate ? `的 ${monthlyRange(e.date, e.endDate)}` : ""}。`;
+  }
   const days = e.endDate ? shortRange(e.date, e.endDate) : "";
   if (e.repeat === "yearly") return `儲存和刪除會套用到每一年${days ? `的 ${days}` : ""}。`;
   return days ? `儲存和刪除會套用到整段 ${days}。` : "";
@@ -271,7 +296,7 @@ function startNew(): void {
   titleInput.value = "";
   startInput.value = date;
   setEnd(null);
-  yearlyBox.checked = false;
+  setRepeat(null);
   wholeHint.hidden = true;
   timeInput.value = "";
   noteInput.value = "";
@@ -301,7 +326,7 @@ async function save(go?: () => void): Promise<void> {
       id: editing,
       date: startInput.value,
       endDate: multiBox.checked ? endInput.value : null,
-      repeat: yearlyBox.checked ? "yearly" : null,
+      repeat: chosenRepeat(),
       time: timeInput.value || null,
       title: titleInput.value,
       note: noteInput.value || null,

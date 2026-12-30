@@ -20,17 +20,18 @@ Platforms: macOS (Intel) and Windows 10. For the user's own use: no sync, no sig
 - Calendar: one month, weeks start on Sunday, week numbers on the left (the week that holds 1 January is week 1), today highlighted, previous and next month, click the title to go back to this month. One fixed dark look; opacity can be changed.
 - Events: title (required), time (optional), note (optional), category (optional); several per day.
 - Categories: 11 fixed ones (重要 important, 假日 holiday, 旅行 travel, 遊玩 fun, 派對 party, 醫療 medical, 商務 business, 工作 work, 待辦 to do, 購物 shopping, 個人 personal), each a round badge in its own color with a white drawing (our own inline SVG). The calendar keeps the day number and puts the badge of the day's first category (in that order) in the cell's top-right corner, with "+" under it when the day has more; days whose events have no category keep the dot. The hover popup and the event editor show the badge in front of each event.
-- Multi-day events (連續事件) and yearly events (循環事件); an event can be both. Each is stored once, shows on all its days, and is always changed or deleted as a whole. A yearly event shows from its first year on; one on 29 February shows on 28 February in other years.
-- Event overview (事件總覽), from the menu: date and title of every event; click one to edit it, or its trash can (two clicks) to delete it; no adding. Yearly events are in their own section at the top (January to December), the others below by end date, latest first.
+- Multi-day events (連續事件) and repeating events (循環事件: every month or every year); an event can be both. Each is stored once, shows on all its days, and is always changed or deleted as a whole. A repeating event shows from its first day on. When a month has no such day (the 31st, or 29 February), it shows on the month's last day.
+- Event overview (事件總覽), from the menu: date and title of every event; click one to edit it, or its trash can (two clicks) to delete it; no adding. Monthly events are in their own section at the top (by day), then the yearly ones (January to December), then the others by end date, latest first.
 - Hover popup: our own window, not the native tooltip; appears after about 0.3 s.
-- Success toast: after an event is added, changed or deleted, 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 with a check mark in a dark rounded box, in the middle of the window where it happened (the editor or the overview); about 1.2 s, then a 0.3 s fade; clicks go through it. It uses the hover popup's window.
+- Success toast: after an event is added, changed or deleted, 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 with a check mark in a dark rounded box, in the middle of the window where it happened (the editor or the overview; also after an export, an import and its undo); about 1.2 s, then a 0.3 s fade; clicks go through it. It uses the hover popup's window.
 - Text not yet saved in the event editor: closing it, or going to another day or event, first asks in a bar at the bottom (save, discard, keep editing).
 - Notes: any number, one window each; a new note appears beside the calendar (right, else left, below, above; staggered 30 px if a note is already there; always on the calendar's screen); no title field (use bold); 8 paper colors; bold and links (`http`, `https` and `mailto` only); pasting always gives plain text; autosave, with a red line at the bottom while saving fails (over 100,000 characters, or the file cannot be written); asks before deleting.
 - Shared: lock positions; separate background opacity for the calendar and for notes; tray menu (macOS menu bar, Windows notification area), also shown by right-clicking the calendar; start at login; "About" (DeskPebble's icon, name, version, build date; only in the tray icon's menu). No settings window.
+- Export and import (匯出與匯入, phase 10 in docs/implementation-plan.md), from the menu: everything in one encrypted file (`.dpbackup`, password of at least 12 characters), as a backup or for another device. An import merges (adds what is missing; of what both have, the one changed last stays) or replaces everything, and the last import can be undone once.
 - Public holidays of Taiwan and Japan (phase 9 in docs/implementation-plan.md): days off only, a red (Taiwan) or blue (Japan) line under the day number, a red number too for Taiwan; the name in the hover popup; years not announced yet are worked out by the rules, up to 2050; "國定假日" in the menu with a switch per country and "立即更新" (Update now), which says in a system dialog what went wrong when it fails.
 
 Not in v1: lunar calendar, light/dark themes, sync, italics/underline/lists in notes.
-Candidates for v2: monthly and weekly recurring events, reminders, `.ics` import and export.
+Candidates for v2: weekly recurring events, reminders, `.ics` import and export, check boxes in notes (lists from an import are shown as typed, `- [ ] `).
 
 ## Rules
 
@@ -68,21 +69,23 @@ Tauri 2 (Rust) + TypeScript + Vite. No frontend framework, because every window 
 | `tooltip` (hover popup, success toast) | made on the first hover or toast, then hidden and reused |
 | `editor` (event editor) | made when a date is clicked, destroyed when closed |
 | `overview` (event overview) | made from the menu, destroyed when closed |
+| `transfer` (export and import) | made from the menu, destroyed when closed |
 
 A calendar or note window that closes by accident (not deleted, not quitting) is rebuilt after about 2 s. After startup, one window is built at a time (`window_manager::building`, never locked on the main thread).
 
-**Data flow.** Rust holds the only copy of the data (`state.rs`). Pages read and write it through Tauri commands (`src/shared/api.ts` → `commands.rs`) and never touch files. After a change, Rust emits an event so the affected windows redraw. What the user typed (events, note text) goes through `AppState::try_update`: if the file cannot be written, the change is undone and the page gets the error.
+**Data flow.** Rust holds the only copy of the data (`state.rs`). Pages read and write it through Tauri commands (`src/shared/api.ts` → `commands.rs`) and never touch files. After a change, Rust emits an event so the affected windows redraw. What the user typed (events, note text) goes through `AppState::try_update`: if the file cannot be written, the change is undone and the page gets the error. An import changes events, notes and settings as one (`AppState::change_everything`, the only place that holds more than one of their locks).
 
-**Data files.** In the app data folder (macOS `~/Library/Application Support/com.deskpebble.desktop/`, Windows `%APPDATA%\com.deskpebble.desktop\`): `events.json`, `notes.json`, `settings.json`, `holidays.json` (public holidays fetched from the governments; without it, the built-in ones are used), each with a `schemaVersion` and an upgrade path.
+**Data files.** In the app data folder (macOS `~/Library/Application Support/com.deskpebble.desktop/`, Windows `%APPDATA%\com.deskpebble.desktop\`): `events.json`, `notes.json`, `settings.json`, `holidays.json` (public holidays fetched from the governments; without it, the built-in ones are used), each with a `schemaVersion` and an upgrade path; and `before-import.json` (the data from before the last import, until it is undone).
 - Writes go to `*.tmp`, are flushed to disk, then renamed over the file (on Windows the rename is retried for up to 0.2 s).
 - Before the first write after each launch, the file is copied to `*.bak`. A file that cannot be read is kept as `*.broken-<time>`, and the `.bak` is used.
 - Positions: `x`, `y` in physical pixels; `width`, `height` in logical pixels. Dates are local date strings, with no time zones. Move windows only with `desktop::move_window`, which needs the scale of the screen they go to: macOS works in logical pixels.
-- `events.json` is at version 3: version 2 added `category` (a category id, or `null`), version 3 `endDate` (last day, or `null`) and `repeat` (`"yearly"`, or `null`); `date` is the first day. Older files are upgraded when read. An older DeskPebble refuses a newer file (it keeps it as `*.broken-<time>` and uses the `.bak`).
+- `events.json` is at version 4: version 2 added `category` (a category id, or `null`), version 3 `endDate` (last day, or `null`) and `repeat` (`"yearly"`, or `null`), version 4 `repeat: "monthly"` and `notify`; `date` is the first day. `notes.json` is at version 2, which added `hideFromWidget`. DeskPebble only keeps `notify` and `hideFromWidget`, for the export file: nothing here uses them. Older files are upgraded when read. An older DeskPebble refuses a newer file (it keeps it as `*.broken-<time>` and uses the `.bak`).
 - Only `occurrences.rs` works out on which days an event shows; the calendar, the editor's list and the popup all ask it.
 - Only `holidays/` knows which days are public holidays: for each country and year, fetched data, else the official files built into the app (2026 and 2027, `holidays/data/`), else the rules of the law (`rules.rs`, up to 2050). Holidays are never put into `events.json`.
+- Only `transfer/snapshot.rs` decides what an import accepts: every field is checked, since a file from outside is not trusted. An export passes the same check, so a file that would be refused is never made. Positions, the lock and the calendar's size are never changed by an import.
 - A window whose title bar is off every screen (for example, an unplugged monitor) moves back to the main screen at launch and on "Show all".
 
-**Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, the escapes `\*`, `\[`, `\]`, `\\`, and `https\://…` for a URL that is not a link (after "移除連結", Remove link; `<span data-plain-url>` in the editor). The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
+**Note format.** A Markdown subset: `**bold**`, `[text](url)`, bare URLs shown as links, line breaks, the escapes `\*`, `\[`, `\]`, `\\`, and `https\://…` for a URL that is not a link (after "移除連結", Remove link; `<span data-plain-url>` in the editor). List marks at the start of a line (`- [ ] `, `- [x] `, `- `, and `\- ` for a line that is no list item) are shown and saved as they are: not escaped, never bold. The editor is `contenteditable`; `src/shared/markdown.ts` turns the DOM into lines of text runs, so WebKit (macOS) and Chromium (Windows) save the same text.
 
 **Desktop layer** (`src-tauri/src/desktop/`)
 - macOS (`macos.rs`): Accessory app (no Dock, no Cmd+Tab); window level just above the desktop icons; shown on every Space and not pushed away by Mission Control. Mouse events skip the input method unless text is being composed (this fixed multi-second selection lag with a 1000 Hz mouse and a third-party input method). An extra mouse-tracking area keeps hover working while the app is in the background. Transparent windows need `macOSPrivateApi`. The app has its own menu (`tray::app_menu`), which never shows but gives the windows their shortcuts (⌘Q quits like the tray menu, ⌘W, the editing keys).
@@ -93,7 +96,7 @@ A calendar or note window that closes by accident (not deleted, not quitting) is
 **Source layout**
 
 ```
-src/                frontend, one folder per window: calendar/ note/ editor/ overview/ tooltip/
+src/                frontend, one folder per window: calendar/ note/ editor/ overview/ transfer/ tooltip/
 src/shared/         api.ts (commands), dates.ts (month grid, week numbers, ranges),
                     markdown.ts (note format), frame.ts (drag, resize, lock UI),
                     categories.ts (event categories: names, colors, SVG badges),
@@ -104,9 +107,12 @@ src-tauri/src/      main.rs (startup, plugins), model.rs (data types, input chec
                     holidays/ (public holidays: mod.rs which days, when to update;
                     rules.rs the law, table 2026–2050; source.rs fetching and checking;
                     data/ the official files, data/test/ for tests only),
+                    transfer/ (export and import: mod.rs the steps and the undo;
+                    sealed.rs the encrypted file; snapshot.rs content, checks, merging),
                     state.rs (data in memory), store.rs (JSON files), commands.rs,
                     window_manager.rs (calendar and note windows, positions, lock),
-                    popups.rs (event editor, event overview, hover popup and toast), tray.rs,
+                    popups.rs (event editor, event overview, export and import, hover popup
+                    and toast), tray.rs,
                     applog.rs (log file), stall.rs (logs where building a window got stuck),
                     desktop/ (mod.rs, macos.rs, win.rs)
 src-tauri/windows/  hooks.nsh: extra steps of the Windows installer
@@ -119,7 +125,7 @@ docs/               plan, Windows build steps, beginner guides
 .gitattributes      git keeps the official holiday files byte for byte
 ```
 
-Release builds stop at the first panic (`panic = "abort"`), so code that reads fetched files must return errors, never panic.
+Release builds stop at the first panic (`panic = "abort"`), so code that reads fetched or imported files must return errors, never panic.
 
 Plugins: single-instance, autostart, opener, dialog, plus Tauri's built-in tray icon. Window positions are kept in our own data files, not in a window-state plugin.
 

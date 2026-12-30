@@ -154,6 +154,10 @@ div.row {
   min-height: 32px;
 }
 
+span.row {
+  gap: 12px;
+}
+
 label.check {
   gap: 5px;
   cursor: pointer;

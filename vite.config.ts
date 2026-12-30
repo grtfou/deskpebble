@@ -26,6 +26,7 @@ export default defineConfig({
         note: resolve(root, "note/index.html"),
         editor: resolve(root, "editor/index.html"),
         overview: resolve(root, "overview/index.html"),
+        transfer: resolve(root, "transfer/index.html"),
         tooltip: resolve(root, "tooltip/index.html"),
       },
     },

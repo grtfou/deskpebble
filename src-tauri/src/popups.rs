@@ -3,6 +3,7 @@
 //! - the event editor: made when a date is clicked, destroyed when closed;
 //! - the event overview: made from the menu, destroyed when closed; an
 //!   ordinary window, so other windows can cover it;
+//! - export and import: the same;
 //! - the hover popup: made on the first hover (or toast), then hidden and
 //!   reused; it also shows the toast after an event is added, changed or
 //!   deleted.
@@ -19,10 +20,12 @@ use crate::holidays::{self, Holiday};
 use crate::occurrences::{self, Occurrence};
 use crate::stall::StallWatch;
 use crate::state::AppState;
+use crate::transfer;
 use crate::window_manager::{building, CALENDAR};
 
 pub const EDITOR: &str = "editor";
 pub const OVERVIEW: &str = "overview";
+pub const TRANSFER: &str = "transfer";
 pub const TOOLTIP: &str = "tooltip";
 
 /// Inner sizes, logical px. The title bar adds about 28 px.
@@ -30,6 +33,7 @@ pub const TOOLTIP: &str = "tooltip";
 const EDITOR_SIZE: (f64, f64) = (320.0, 660.0);
 const OVERVIEW_SIZE: (f64, f64) = (340.0, 420.0);
 const OVERVIEW_MIN_SIZE: (f64, f64) = (240.0, 160.0);
+const TRANSFER_SIZE: (f64, f64) = (340.0, 380.0);
 const TITLE_BAR: f64 = 28.0;
 
 // ---------------------------------------------------------------- editor
@@ -158,6 +162,36 @@ pub fn open_overview(app: &AppHandle) -> tauri::Result<()> {
         .visible(false)
         .build()?;
     if let Some((corner, scale)) = position_beside(app, CALENDAR, OVERVIEW_SIZE) {
+        desktop::move_window(&window, corner, scale)?;
+    }
+    window.show()?;
+    window.set_focus()
+}
+
+// ---------------------------------------------------------------- export and import
+
+/// Opens "匯出與匯入" next to the calendar, or brings it forward if it is
+/// already open.
+pub fn open_transfer(app: &AppHandle) -> tauri::Result<()> {
+    let _one_at_a_time = building();
+    if let Some(window) = app.get_webview_window(TRANSFER) {
+        return window.set_focus();
+    }
+    let window = WebviewWindowBuilder::new(app, TRANSFER, WebviewUrl::App("transfer/index.html".into()))
+        .title("匯出與匯入")
+        .inner_size(TRANSFER_SIZE.0, TRANSFER_SIZE.1)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .visible(false)
+        .build()?;
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            transfer::forget_import(&handle);
+        }
+    });
+    if let Some((corner, scale)) = position_beside(app, CALENDAR, TRANSFER_SIZE) {
         desktop::move_window(&window, corner, scale)?;
     }
     window.show()?;

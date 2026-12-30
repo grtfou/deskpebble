@@ -4,6 +4,8 @@
  *   **bold**          [text](https://…)     bare https://… links
  *   line breaks       escapes: \*  \[  \]  \\
  *   https\://…        a URL that is not a link ("Remove link")
+ *   "- [ ] ", "- [x] ", "- " and "\- " at the start of a line: list marks,
+ *                     shown as they are
  *
  * Both directions go through `Line[]` (each line a list of styled
  * segments), so the different HTML that WebKit and Chromium produce while
@@ -145,13 +147,33 @@ function pushText(out: Line, text: string, bold: boolean, colons: number[]): voi
 
 // ---------------------------------------------------------------- lines → Markdown
 
+/** Marks at the start of a line: an open and a done checklist item, a plain
+ *  list item, and "- " that is no list item. The editor shows them as text,
+ *  and they are saved as they are: never escaped, never bold. */
+const LIST_MARK = /^(?:- \[[ x]\] |- |\\- )/;
+
+/** The mark a line begins with ("" for none), and the line without it. */
+function splitMark(line: Line): [string, Line] {
+  const mark = LIST_MARK.exec(line.map((s) => s.text).join(""))?.[0] ?? "";
+  const rest: Line = [];
+  let left = mark.length;
+  for (const seg of line) {
+    // Text of a link is not a mark.
+    if (left > 0 && seg.href) return ["", line];
+    rest.push({ ...seg, text: seg.text.slice(left) });
+    left -= Math.min(left, seg.text.length);
+  }
+  return [mark, rest];
+}
+
 export function serialize(lines: Line[]): string {
   return lines.map(serializeLine).join("\n");
 }
 
 function serializeLine(line: Line): string {
-  const segs = merge(line);
-  let out = "";
+  const [mark, rest] = splitMark(line);
+  const segs = merge(rest);
+  let out = mark;
   let bold = false;
   /** The text since the last link or change of bold. */
   let run = "";
