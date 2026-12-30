@@ -13,6 +13,7 @@ use crate::applog::log_error;
 use crate::desktop;
 use crate::model::{self, Geometry, Note, MIN_WINDOW_SIZE, NOTE_SIZE};
 use crate::state::AppState;
+use crate::transfer::FoundNote;
 use crate::tray::Opacity;
 
 pub const CALENDAR: &str = "calendar";
@@ -173,6 +174,7 @@ pub fn create_note(app: &AppHandle) -> tauri::Result<()> {
         id: model::new_id(),
         content: String::new(),
         color: model::DEFAULT_NOTE_COLOR.into(),
+        hide_from_widget: false,
         geometry,
         created_at: now.clone(),
         updated_at: now,
@@ -196,6 +198,61 @@ pub fn delete_note(app: &AppHandle, id: &str) {
     }
 }
 
+/// Asks the notes to save what was typed in the last half second, and gives
+/// them 0.3 s for it. Never on the main thread, which has to answer them.
+pub fn flush_notes(app: &AppHandle) {
+    let _ = app.emit("flush", ());
+    std::thread::sleep(Duration::from_millis(300));
+}
+
+/// Finds a place for the imported notes that are not among `here`: where
+/// their window was, if a screen has that place; else beside the calendar.
+pub fn place_notes(app: &AppHandle, here: &[Note], found: &mut [FoundNote]) {
+    let screens = Screens::get(app);
+    let mut taken: Vec<(i32, i32)> = here.iter().map(|n| (n.geometry.x, n.geometry.y)).collect();
+    let mut moved = 0;
+    for FoundNote { note, placed } in found {
+        if here.iter().any(|n| n.id == note.id) {
+            continue;
+        }
+        note.geometry = if *placed {
+            screens.keep_visible(note.geometry, &mut moved)
+        } else {
+            note_by_calendar(app, &taken).unwrap_or_else(|| screens.new_note_geometry(&taken))
+        };
+        taken.push((note.geometry.x, note.geometry.y));
+    }
+}
+
+/// After an import changed the notes from `before` to `after`: closes, opens
+/// and redraws their windows.
+pub fn show_notes(app: &AppHandle, before: &[Note], after: &[Note]) {
+    if is_hidden() {
+        set_hidden(app, false);
+    }
+    for gone in before.iter().filter(|b| !after.iter().any(|a| a.id == b.id)) {
+        if let Some(window) = app.get_webview_window(&note_label(&gone.id)) {
+            let _ = window.destroy();
+        }
+    }
+    let locked = app.state::<AppState>().settings.lock().unwrap().locked;
+    for note in after {
+        let label = note_label(&note.id);
+        match before.iter().find(|b| b.id == note.id) {
+            Some(old) if old.content == note.content && old.color == note.color => {}
+            Some(_) => {
+                let _ = app.emit_to(label, "note-replaced", ());
+            }
+            None => {
+                let _one_at_a_time = building();
+                if let Err(err) = create_desk_window(app, &label, "note/index.html", note.geometry, locked) {
+                    log_error!("cannot open an imported note: {err}");
+                }
+            }
+        }
+    }
+}
+
 /// Locked: no moving or resizing; dates and notes still work.
 pub fn set_locked(app: &AppHandle, locked: bool) {
     let state = app.state::<AppState>();
@@ -215,16 +272,19 @@ pub fn set_locked(app: &AppHandle, locked: bool) {
 pub fn set_opacity(app: &AppHandle, which: Opacity, opacity: f64) {
     let opacity = opacity.clamp(0.5, 1.0);
     let state = app.state::<AppState>();
-    match which {
-        Opacity::Calendar => {
-            state.update(&state.settings, |s| s.calendar.opacity = opacity);
-            let _ = app.emit_to(CALENDAR, "calendar-opacity", opacity);
-        }
-        Opacity::Notes => {
-            state.update(&state.settings, |s| s.note_opacity = opacity);
-            let _ = app.emit("note-opacity", opacity);
-        }
-    }
+    state.update(&state.settings, |s| match which {
+        Opacity::Calendar => s.calendar.opacity = opacity,
+        Opacity::Notes => s.note_opacity = opacity,
+    });
+    show_opacity(app, which, opacity);
+}
+
+/// Shows an opacity that is already in the settings.
+pub fn show_opacity(app: &AppHandle, which: Opacity, opacity: f64) {
+    let _ = match which {
+        Opacity::Calendar => app.emit_to(CALENDAR, "calendar-opacity", opacity),
+        Opacity::Notes => app.emit("note-opacity", opacity),
+    };
     crate::tray::show_opacity(app, which, opacity);
 }
 

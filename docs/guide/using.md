@@ -18,8 +18,9 @@ Don't have DeskPebble yet? First follow [Build on a Mac](build-mac.md) or [Build
 8. [Hide everything for a while](#8-hide-everything-for-a-while)
 9. [Open automatically at startup](#9-open-automatically-at-startup)
 10. [Quit DeskPebble](#10-quit-deskpebble)
-11. [Where your data is kept](#11-where-your-data-is-kept)
-12. [Not available yet](#12-not-available-yet)
+11. [Back up and move your data](#11-back-up-and-move-your-data)
+12. [Where your data is kept](#12-where-your-data-is-kept)
+13. [Not available yet](#13-not-available-yet)
 
 ---
 
@@ -53,6 +54,7 @@ Click the icon and this menu appears (the app shows the Chinese labels; the Engl
 便條背景不透明度  ▸          Note background opacity
 國定假日  ▸                  Public holidays
 ──────────────────
+匯出與匯入…                Export and import…
 About                       Name, version and build date
 開機時啟動                  Start at login
 結束 DeskPebble             Quit DeskPebble
@@ -153,7 +155,7 @@ The calendar marks the days off of Taiwan and Japan:
 2. Fill in:
    - **Title** (required): for example "Hand in art homework".
    - **Start date** ("開始日"): already filled in with the date you clicked.
-   - **Multi-day** and **yearly** events: see below.
+   - **Multi-day** and **repeating** events: see below.
    - **Time** (optional): leave it empty for "all day".
    - **Category** (optional): click one of the small buttons, such as "旅行" (travel) with a plane, or "醫療" (medical) with a cross. "無" (none) means no category.
    - **Note** (optional): if you want to write more, it can be several lines.
@@ -169,13 +171,17 @@ The calendar marks the days off of Taiwan and Japan:
 
 If you fill in a time, it counts for each of the days.
 
-**An event that comes back every year** (a birthday, an anniversary)
+**An event that comes back every month or every year** (paying a bill, a birthday)
 
-Tick "**循環事件（每年）**" (Yearly event) and save. From that year on, the event is there every year on the same date. An event on 29 February shows on 28 February in years without a 29th.
+1. Tick "**循環事件**" (Repeating event).
+2. Choose "**每月**" (every month) or "**每年**" (every year) next to it.
+3. Click "**儲存**" (Save).
 
-You can tick both, for a holiday that lasts several days every year.
+From that day on, the event is there every month, or every year, on the same day. When a month has no such day, it shows on the month's last day: the 31st becomes 30 April, and 29 February becomes 28 February.
 
-> **Note**: such an event is **one** event. Changing or deleting it on any of its days, or in any year, changes or deletes **all** of it.
+You can also tick "連續事件" (Multi-day event), for something that lasts several days each time. Then it can't last longer than a month, or a year.
+
+> **Note**: such an event is **one** event. Changing or deleting it on any of its days, in any month or year, changes or deletes **all** of it.
 
 **Change an event**
 
@@ -198,7 +204,7 @@ After you add, change or delete an event, a short message appears in the middle 
 **See all events at once**
 
 1. **Right-click the calendar** and choose "**事件總覽…**" (Event overview…). A window lists every event with its date and title:
-   - yearly events are at the top, from January to December;
+   - monthly events are at the top, then the yearly ones, from January to December;
    - the others are below, the latest end date first.
 2. Click an event to open it and change it.
 3. To delete one, click the **trash can** on its right. It changes to "**確定刪除？**" (Really delete?); click it again within 3 seconds. If it can't be deleted, a red line at the bottom says why.
@@ -299,7 +305,37 @@ Click the icon → "**結束 DeskPebble**" (Quit DeskPebble).
 
 DeskPebble saves your notes first, then quits.
 
-## 11. Where your data is kept
+## 11. Back up and move your data
+
+You can put all your events, notes and settings into **one file**. Keep it as a backup, or take it to another device. The file is locked with a password, so nobody can read it without that password.
+
+Click the icon (or right-click the calendar) → "**匯出與匯入…**" (Export and import…). A small window opens.
+
+**Make a file (export)**
+
+1. Click "**匯出資料…**" (Export…).
+2. Type a password of at least 12 characters, twice.
+3. Click "**匯出…**" (Export…) and choose where to keep the file. Its name ends in `.dpbackup`.
+
+> **Remember the password.** If you forget it, nobody can open the file any more, not even DeskPebble.
+
+**Use a file (import)**
+
+1. Click "**選擇檔案…**" (Choose a file…) and pick the `.dpbackup` file.
+2. Type the password you chose when you made it, and click "**開啟**" (Open).
+3. DeskPebble shows what is in the file. Choose one:
+   - "**合併**" (Merge): adds what you don't have here. If both have the same event or note, the one changed last stays. Nothing here is deleted.
+   - "**取代全部**" (Replace everything): deletes all events and notes here and puts those of the file in their place, with its opacity and holiday switches. Click it a second time within 3 seconds to confirm.
+
+The calendar stays where it is either way. New notes appear where they were, or beside the calendar.
+
+> **Tip**: something you typed by hand on two devices counts as two different things, so after merging you see it twice. Delete one of them.
+
+**Changed your mind? (undo)**
+
+After an import, the same window has a "**復原上次匯入**" (Undo the last import) button. It brings back everything as it was before that import. What you added or changed after the import is lost too, so use it soon. It works once.
+
+## 12. Where your data is kept
 
 Events, notes and settings are all kept on your own computer. **Nothing is uploaded to the internet.**
 
@@ -318,6 +354,7 @@ The folder holds these files:
 | `notes.json` | Notes |
 | `settings.json` | Window positions, opacity, whether it is locked, whose holidays are shown |
 | `holidays.json` | Public holidays downloaded from the governments |
+| `before-import.json` | Your data from before the last import (section 11), for undoing it |
 | `*.json.bak` | Backups DeskPebble makes by itself |
 
 **Open this folder**
@@ -332,23 +369,25 @@ The folder holds these files:
 
 > DeskPebble makes this folder by itself the first time it opens. If you haven't added or moved anything yet, some of these files may not be there. This is normal.
 
-**Make your own backup**
+**Copy the folder yourself**
+
+The export in [section 11](#11-back-up-and-move-your-data) is the easier way to make a backup. You can also copy the folder. The copy is not locked with a password.
 
 1. Quit DeskPebble first (section 10).
 2. Copy the whole folder to a USB drive or another safe place.
 
-**Put a backup back**
+**Put a copied folder back**
 
 1. Quit DeskPebble first.
 2. Copy the backed-up files back into the folder above (if the folder doesn't exist, create it yourself, with exactly the same name).
 3. Open DeskPebble again.
 
-## 12. Not available yet
+## 13. Not available yet
 
 These features don't exist yet:
 
-- Events that repeat automatically every week or month (every year works)
+- Events that repeat automatically every week (every month and every year work)
 - Pop-up reminders when the time comes
-- Syncing your data between two computers
+- Syncing your data between two devices by itself (you can move it with a file, section 11)
 - The lunar calendar
-- Italic, underline and bulleted lists in notes
+- Italic, underline, bulleted lists and check boxes in notes. Lists that come with an imported note look like `- [ ] milk` (not done) or `- [x] milk` (done)

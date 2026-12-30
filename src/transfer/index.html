@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DeskPebble 匯出與匯入</title>
+    <link rel="stylesheet" href="./transfer.css" />
+  </head>
+  <body>
+    <!-- One of these pages at a time; which one: main.ts. -->
+    <main id="home">
+      <section>
+        <h2>匯出</h2>
+        <p>把所有事件、便條和設定存成一個加密檔案，可以當備份，也可以拿到另一台裝置匯入。</p>
+        <button type="button" id="to-export" class="primary">匯出資料…</button>
+      </section>
+      <section>
+        <h2>匯入</h2>
+        <p>從匯出的檔案（.dpbackup）取回資料。可以和這裡的資料合併，或是全部換掉。</p>
+        <button type="button" id="to-import">選擇檔案…</button>
+      </section>
+      <section id="undo-section" hidden>
+        <h2>復原上次匯入</h2>
+        <p id="undo-text"></p>
+        <button type="button" id="undo" class="danger"></button>
+      </section>
+      <p class="error" role="alert"></p>
+    </main>
+
+    <form id="export" hidden>
+      <h1>匯出資料</h1>
+      <label>密碼（至少 12 個字）<input id="new-password" type="password" maxlength="256" autocomplete="new-password" /></label>
+      <label>再輸入一次<input id="new-password-again" type="password" maxlength="256" autocomplete="new-password" /></label>
+      <p class="warning">請記好密碼。忘記密碼的話，沒有任何方法可以打開這個檔案。</p>
+      <p class="error" role="alert"></p>
+      <div class="buttons">
+        <button type="button" class="back">返回</button>
+        <span class="spacer"></span>
+        <button type="submit" class="primary">匯出…</button>
+      </div>
+    </form>
+
+    <form id="open" hidden>
+      <h1>匯入資料</h1>
+      <p id="file-name"></p>
+      <label>匯出時設定的密碼<input id="password" type="password" maxlength="256" autocomplete="off" /></label>
+      <p class="error" role="alert"></p>
+      <div class="buttons">
+        <button type="button" class="back">返回</button>
+        <span class="spacer"></span>
+        <button type="submit" class="primary">開啟</button>
+      </div>
+    </form>
+
+    <main id="choose" hidden>
+      <h1>匯入資料</h1>
+      <p id="counts"></p>
+      <section>
+        <h2>合併</h2>
+        <p id="merge-text"></p>
+        <button type="button" id="merge" class="primary">合併</button>
+      </section>
+      <section>
+        <h2>取代全部</h2>
+        <p id="replace-text"></p>
+        <button type="button" id="replace" class="danger"></button>
+      </section>
+      <p class="error" role="alert"></p>
+      <div class="buttons">
+        <button type="button" class="back">返回</button>
+      </div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -11,6 +11,7 @@ mod popups;
 mod stall;
 mod state;
 mod store;
+mod transfer;
 mod tray;
 mod window_manager;
 
@@ -64,6 +65,13 @@ fn main() {
             commands::place_tooltip,
             commands::hide_tooltip,
             commands::toast_done,
+            commands::export_data,
+            commands::choose_import,
+            commands::open_import,
+            commands::run_import,
+            commands::forget_import,
+            commands::last_import,
+            commands::undo_import,
         ])
         .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()))
         .setup(|app| {
@@ -91,6 +99,7 @@ fn main() {
             app.manage(state::AppState::load(&dir)?);
             app.manage(popups::Tooltip::default());
             app.manage(popups::Editor::default());
+            app.manage(transfer::Pending::default());
             // Windows: brings desk windows back after Win+D (backup measure).
             desktop::watch_show_desktop();
 

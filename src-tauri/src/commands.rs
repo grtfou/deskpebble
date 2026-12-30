@@ -9,6 +9,7 @@ use crate::holidays::{self, Holiday};
 use crate::model::{self, Event, EventInput, Settings};
 use crate::state::AppState;
 use crate::occurrences::{self, Occurrence};
+use crate::transfer::{self, Found, How};
 use crate::{popups, window_manager};
 
 type Result<T> = std::result::Result<T, String>;
@@ -97,6 +98,7 @@ pub async fn save_event(
                 title: input.title,
                 note: input.note,
                 category: input.category,
+                notify: true,
                 created_at: now.clone(),
                 updated_at: now,
             };
@@ -181,6 +183,60 @@ pub fn hide_tooltip(app: AppHandle) {
 #[tauri::command]
 pub fn toast_done(app: AppHandle, seq: u64) {
     popups::toast_done(&app, seq);
+}
+
+// ---------------------------------------------------------------- export and import
+// `async`: these wait for a dialog, work out a key or build windows, none of
+// which the main thread may do.
+
+/// False if the user went back from choosing a place.
+#[tauri::command]
+pub async fn export_data(app: AppHandle, window: WebviewWindow, password: String) -> Result<bool> {
+    let saved = transfer::export(&app, &window, &password)?;
+    if saved {
+        show_toast(&app, &window, "已匯出");
+    }
+    Ok(saved)
+}
+
+/// The name of the file the user chose, or none.
+#[tauri::command]
+pub async fn choose_import(app: AppHandle, window: WebviewWindow) -> Result<Option<String>> {
+    transfer::choose_import(&app, &window)
+}
+
+#[tauri::command]
+pub async fn open_import(app: AppHandle, password: String) -> Result<Found> {
+    transfer::open_import(&app, &password)
+}
+
+#[tauri::command]
+pub async fn run_import(app: AppHandle, window: WebviewWindow, how: How) -> Result<()> {
+    transfer::run_import(&app, how)?;
+    // Not on a new note's window.
+    let _ = window.set_focus();
+    show_toast(&app, &window, "已匯入");
+    Ok(())
+}
+
+/// The user went back from an import.
+#[tauri::command]
+pub fn forget_import(app: AppHandle) {
+    transfer::forget_import(&app);
+}
+
+/// When the last import was (UTC), if it can be undone.
+#[tauri::command]
+pub async fn last_import(state: State<'_, AppState>) -> Result<Option<String>> {
+    Ok(transfer::last_import(&state))
+}
+
+#[tauri::command]
+pub async fn undo_import(app: AppHandle, window: WebviewWindow) -> Result<()> {
+    transfer::undo_import(&app)?;
+    let _ = window.set_focus();
+    show_toast(&app, &window, "已復原");
+    Ok(())
 }
 
 // ---------------------------------------------------------------- notes

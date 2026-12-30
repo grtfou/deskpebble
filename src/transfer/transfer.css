@@ -1,0 +1,125 @@
+:root {
+  --font: -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: #f5f5f4;
+  color: #222;
+  font: 13px/1.45 var(--font);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+main,
+form {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+}
+
+h2 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+  color: #555;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+section p {
+  margin-bottom: 6px;
+}
+
+section + section {
+  border-top: 1px solid #ddd;
+  padding-top: 8px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #555;
+  font-size: 12px;
+}
+
+input {
+  font: 13px/1.4 var(--font);
+  color: #222;
+  padding: 4px 6px;
+  border: 1px solid #c8c8c8;
+  border-radius: 5px;
+  background: #fff;
+}
+
+input:focus {
+  outline: 2px solid #9dbcef;
+  outline-offset: -1px;
+}
+
+button {
+  font: inherit;
+  padding: 4px 12px;
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid #9dbcef;
+}
+
+button.primary {
+  background: #2f6fd1;
+  border-color: #2f6fd1;
+  color: #fff;
+}
+
+button.danger {
+  color: #c0392b;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.warning {
+  color: #8a5a00;
+}
+
+.error {
+  color: #c0392b;
+}
+
+.error:empty {
+  display: none;
+}
+
+.buttons {
+  display: flex;
+  margin-top: auto;
+}
+
+.spacer {
+  flex: 1;
+}

@@ -3,7 +3,7 @@
 English | [繁體中文](implementation-plan.zh-TW.md)
 
 > Version: v1 (2026-12-14)
-> Status (2026-12-27): v1 is done (2026-12-18). Phases 0–9 are implemented and confirmed on macOS. On Windows 10, phases 0–6 are confirmed; everything written since 2026-12-20 is not tried there yet: phases 7–9, the fix for the hang after installing, "About", and the fixes of the second and third code reviews. The results of each phase and review are in appendices C–O; beginner guides are in `docs/guide/`.
+> Status (2026-12-30): v1 is done (2026-12-18). Phases 0–9 are implemented and confirmed on macOS; phase 10 (export, import, monthly events) is implemented, and you tried it on macOS without problems (what is still open: appendix P). On Windows 10, phases 0–6 are confirmed; everything written since 2026-12-20 is not tried there yet: phases 7–10, the fix for the hang after installing, "About", and the fixes of the second and third code reviews. The results of each phase and review are in appendices C–P; beginner guides are in `docs/guide/`.
 >
 > The app's menus and buttons are in Traditional Chinese; this document gives their English meaning.
 
@@ -21,7 +21,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 - The title bar switches to the previous or next month; clicking the title goes back to this month.
 - Clicking a date opens the event editor, where you can add, change and delete events; a day can have several.
 - Dates with events show a small mark (a dot, or the badge of a category); resting the mouse on one for about 0.3 s pops up that day's list of events.
-- Event fields: title (required), time (optional), note (optional), category (optional; added in phase 6). An event can last several days or come back every year (phase 7).
+- Event fields: title (required), time (optional), note (optional), category (optional; added in phase 6). An event can last several days or come back every year (phase 7) or every month (phase 10).
 - The event overview lists every event, to open or delete (phase 7).
 
 **Sticky notes**
@@ -39,6 +39,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 - Adjustable background opacity, set separately for the calendar and the notes.
 - Tray menu: the menu bar icon on Mac, the notification area icon on Windows.
 - Start at login.
+- Export and import: everything in one encrypted file (phase 10).
 - Platforms: macOS (Intel) and Windows 10.
 
 ### 1.2 Not in v1
@@ -46,7 +47,7 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 - Light and dark themes (one fixed look)
 - Sync, code signing, notarization, public release
 - Italics, underline and lists in notes
-- Monthly and weekly recurring events, reminders at a set time (v2 candidates)
+- Weekly recurring events, reminders at a set time (v2 candidates; monthly events were added in phase 10)
 
 ---
 
@@ -85,6 +86,12 @@ DeskPebble is a small tool that stays on the desktop and does only two things: a
 | Network | The app stays offline, with one exception for the holidays: only while updating (you choose "立即更新", or an update day has come), and only the listed government sites | You decided (2026-12-26) |
 | A failed "立即更新" | A system dialog with the reason and what to do, not a toast: a format changed by the government needs a new version of DeskPebble, and you have to know that | You asked for this (2026-12-26); the dialog is my suggestion |
 | When holidays are updated | By itself in November, on several days, used only when two fetches agree (until the end of December if that fails); and "立即更新" (Update now) in the menu | You asked for November and several tries; the rest are defaults you accepted (2026-12-26) |
+| Export and import | One encrypted file (`.dpbackup`) with all events, notes and settings, as a backup and to move data to another device (phase 10) | You asked for this (2026-12-30) |
+| Password of an export | Always needed, at least 12 characters; there is no way back if it is forgotten | Part of the file format |
+| What an import does | You choose each time: merge (the default) or replace everything. Merging adds what is missing and takes the version changed last of what both have; nothing is deleted. The calendar's place, its size and the lock never change | Default, can change |
+| Undoing an import | The last one, once, also after a restart | Default, can change |
+| Monthly events | "循環事件" (repeating event) now offers "每月" (every month) and "每年" (every year). A month without the day shows it on its last day. The file format has them, so an import needs them | Default, can change |
+| Lists in imported notes | Shown as typed (`- [ ] `) and saved unchanged; real check boxes may come later | Default, can change |
 | Note format | Bold + clickable links, no title field | You confirmed |
 | Hover popup | Our own popup window (appears after about 0.3 s, several lines) | You confirmed |
 | Look | Dark, semi-transparent style, no themes, weeks start on Sunday, adjustable opacity | You confirmed |
@@ -109,12 +116,13 @@ DeskPebble main program (Rust): data, tray, window management, platform settings
  ├─ note-<id> × N   note windows (always open, one per note)
  ├─ tooltip         hover popup (made on the first hover, then hidden and reused)
  ├─ editor          event editor (made when a date is clicked, destroyed when closed)
- └─ overview        event overview (made from the menu, destroyed when closed)
+ ├─ overview        event overview (made from the menu, destroyed when closed)
+ └─ transfer        export and import (made from the menu, destroyed when closed)
 ```
 
 Each window is a WebView, that is, a separate web process. Measured on this Mac, each extra window adds about 8.5 MB. So:
 - **Only the calendar and the notes stay open.**
-- The editor and the overview are destroyed after use, giving the memory back.
+- The editor, the overview and the export window are destroyed after use, giving the memory back.
 - The popup is made only once and reused, so a hover doesn't start a new process each time (which would be slow).
 
 ### 3.2 Data flow
@@ -140,6 +148,10 @@ Each window is a WebView, that is, a separate web process. Measured on this Mac,
 | `get_note(id)` / `save_note_content(id, md)` | Read and write a note's content (the paper color is changed from the right-click menu) |
 | `open_link(url)` | Open a link in the default browser; accepts only http, https and mailto |
 | `get_settings()` / `set_locked(bool)` | Settings (opacity is changed only from the tray menu, so it needs no command) |
+| `export_data(password)` | Encrypt everything and save it where the user chooses; false if they went back |
+| `choose_import()` / `open_import(password)` | Choose a file; open it and say what it holds and what a merge would change. Rust keeps the content until the import or until the window closes (`forget_import()`) |
+| `run_import(how)` | `"merge"` or `"replace"` |
+| `last_import()` / `undo_import()` | When the last import was, if it can be undone; undo it |
 | `report_error(message)` | An error in a page, for the log file |
 
 ### 3.3 Project layout
@@ -153,7 +165,7 @@ See "Source layout" in [doc/project.md](../doc/project.md), which is kept up to 
 | `tauri-plugin-single-instance` | Stops a second copy from running, so two programs never write the same file at once |
 | `tauri-plugin-autostart` | Start at login (LaunchAgent on Mac, registry on Windows) |
 | `tauri-plugin-opener` | Opens links in the default browser |
-| `tauri-plugin-dialog` | Delete confirmation dialog |
+| `tauri-plugin-dialog` | Delete confirmation dialog; choosing the file of an export or import |
 | Built-in `tray-icon` feature | Tray icon and menu |
 
 Window positions are kept in our own data files; we **don't use** `tauri-plugin-window-state`. That way positions sit in the same place as note contents, and it's easier to handle windows that end up off screen after a monitor is unplugged.
@@ -167,32 +179,35 @@ Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
 `events.json`
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "events": [
     { "id": "7f3c…", "date": "2026-12-14", "endDate": null, "repeat": null, "time": "14:30",
-      "title": "Dentist", "note": "Bring the health insurance card", "category": "medical",
+      "title": "Dentist", "note": "Bring the health insurance card", "category": "medical", "notify": true,
       "createdAt": "2026-12-14T05:30:00Z", "updatedAt": "2026-12-14T05:30:00Z" }
   ]
 }
 ```
 - `date` is the (first) day, a local date string, with no time zone conversion.
-- `endDate` is the last day of a multi-day event (included), or `null` for one day. `repeat` is `"yearly"` or `null`. Such an event is stored once; `occurrences.rs` works out its days.
+- `endDate` is the last day of a multi-day event (included), or `null` for one day. `repeat` is `"monthly"`, `"yearly"` or `null`. Such an event is stored once; `occurrences.rs` works out its days.
 - `time`, `note` and `category` can be `null`. The time counts for every day of the event.
 - `category` is one of `important`, `holiday`, `travel`, `fun`, `party`, `medical`, `business`, `work`, `todo`, `shopping`, `personal` (`EVENT_CATEGORIES` in `model.rs`; names, colors and icons in `src/shared/categories.ts`). Saving checks it. An unknown id already in the file is kept when the file is read and shown as no category; saving that event from the editor clears it.
 - Version 2 added `category`. A version 1 file is upgraded when it is read (each event gets `"category": null`) and written as version 2 on the next save; the `.bak` of that launch still holds version 1. An older DeskPebble refuses a version 2 file: it keeps the file as `.broken-<time>` and uses the backup, so don't go back to an older build with real data.
 - Version 3 (phase 7) added `endDate` and `repeat`, upgraded in the same way (both `null`); a build from before phase 7 refuses a version 3 file.
+- Version 4 (phase 10) added `"monthly"` and `notify` (upgraded to `true`). `notify` belongs to the export format; DeskPebble only keeps it. A build from before phase 10 refuses a version 4 file.
 
 `notes.json`
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "notes": [
     { "id": "a91e…", "content": "**Shopping**\nMilk, eggs\n[Recipe](https://example.com)",
-      "color": "yellow", "x": 1200, "y": 80, "width": 240, "height": 240,
+      "color": "yellow", "hideFromWidget": false,
+      "x": 1200, "y": 80, "width": 240, "height": 240,
       "createdAt": "…", "updatedAt": "…" }
   ]
 }
 ```
+- Version 2 (phase 10) added `hideFromWidget` (upgraded to `false`): it belongs to the export format, and DeskPebble only keeps it.
 
 `settings.json`
 ```json
@@ -219,6 +234,8 @@ Location (Tauri's app data folder, identifier `com.deskpebble.desktop`):
 }
 ```
 
+`before-import.json` (phase 10): events, notes and settings from before the last import, in the form of an export's content (section 7, phase 10) plus the time (`at`). Deleted by the undo.
+
 Units of the position fields:
 - `x`, `y` are physical pixels (screen coordinates). On macOS, "physical" means the logical position times the scale of the screen the window is on, so on screens with different scales the ranges can overlap; the main screen is then assumed.
 - `width`, `height` are logical pixels (not affected by display scaling).
@@ -230,6 +247,7 @@ Units of the position fields:
    - the `.bak` is read instead;
    - the broken file is kept, renamed to `*.json.broken-<time>`, and never overwritten.
 4. Every file has a `schemaVersion`; when fields change later, upgrade functions convert it step by step.
+5. An import replaces three files as one (`Store::save_all`): all three `*.tmp` files are written first, so a full disk changes nothing; if a rename then fails, the files already replaced are put back.
 
 ### 3.6 Note content format (a Markdown subset)
 
@@ -243,6 +261,7 @@ Only these:
 | Line break | Line break |
 | `\*`, `\[`, `\]`, `\\` | Escapes |
 | `https\://…` | A URL that is not a link (after "移除連結", Remove link; added 2026-12-22) |
+| `- [ ] `, `- [x] `, `- ` at the start of a line | List marks (added 2026-12-30): shown as typed, saved unchanged, never bold. `\- ` starts a line that is no list item |
 
 **Conversion**
 - The editor is `contenteditable`.
@@ -343,7 +362,7 @@ Only these:
 - **Event marks** (phase 6):
   - a day whose events have no category: a small yellow dot under the number (white on today);
   - a day with events of some category: the number stays, and the round badge of its first category (in the order of the decision log) sits in the cell's top-right corner, 0.8 of the font size, clear of the number's circle; "+" under the badge means the day has more categories. The dot is left out, since the badge already shows there are events.
-- **Multi-day and yearly events** (phase 7): every day of the event has the normal mark, also in the months it runs into.
+- **Multi-day and repeating events** (phases 7 and 10): every day of the event has the normal mark, also in the months it runs into.
 - **Public holidays** (phase 9): a red (Taiwan) or blue (Japan) line under the number; a red number too for Taiwan. Details in section 7.
 - **Day change**:
   - A timer is set for the next midnight, but waits at most 1 hour each time (at most 24 very light checks a day). This is because the browser delays timers while the computer sleeps or the window is covered, which could miss the day change.
@@ -355,8 +374,8 @@ Only these:
 - A normal small window with a title bar, kept on top while open.
 - Contents:
   - At the top, all of that day's events (sorted by time); click one to edit it.
-  - Below, a form: title, start date (filled with the clicked date), "連續事件" (multi-day event) with its end date, "循環事件（每年）" (yearly event), time (HH:mm, may be empty), category, note.
-  - Multi-day and yearly events show their range and "每年" (every year) in the day's list; while one is in the form, a line says that saving and deleting change the whole event.
+  - Below, a form: title, start date (filled with the clicked date), "連續事件" (multi-day event) with its end date, "循環事件" (repeating event) with "每月" (every month) and "每年" (every year, chosen first), shown once the box is ticked, time (HH:mm, may be empty), category, note.
+  - Multi-day and repeating events show their range and "每月" or "每年" in the day's list; while one is in the form, a line says that saving and deleting change the whole event.
   - Category: "無" (none) and the 11 categories as small buttons (badge and name), two rows of six; one click chooses. The day's list shows each event's badge in front of its time.
   - Buttons: "Save", "Delete", "Close". "Delete" needs two clicks: the first turns it into "Really delete?", and a second click within 3 seconds deletes.
 - Shortcuts: Enter saves (Enter in the note field starts a new line), Esc closes (in a date field it first leaves the field).
@@ -372,7 +391,7 @@ Only these:
   - one line for each public holiday, with the country (phase 9);
   - the list of events: the time plus a bold title, with the note in small text below, at most about 6 lines;
   - an event with a category has its badge in front (14 px); when any event shown has one, every row keeps room for a badge, so the titles line up;
-  - a multi-day or yearly event has its range and "每年" (every year) in small text under the title.
+  - a multi-day or repeating event has its range and "每月" (every month) or "每年" (every year) in small text under the title.
 - Appears below and to the right of the date cell by default; flips to the other side if it would go past the usable area of the screen the cell is on (also when the cell is under the Dock or the taskbar).
 - Doesn't take focus, and the mouse passes through it; like the calendar, it appears on every desktop Space.
 - macOS: while the app is in the background, WebKit tracks the mouse only when the system shows classic scroll bars (a mouse is connected); with only a trackpad, the calendar gets no hover when it isn't in front. So an always-active mouse-tracking area is added, and repeated move events are passed on only once.
@@ -411,6 +430,7 @@ Calendar background opacity  ▸ 100% (opaque) 90% 80% 70% 60% 50%
 Note background opacity      ▸ 100% (opaque) 90% 80% 70% 60% 50%
 Public holidays              ▸ ✓ Taiwan  ✓ Japan  ─ Update now
 ──────────
+Export and import…
 About
 ✓ Start at login
 Quit DeskPebble
@@ -426,7 +446,8 @@ On quit:
 ### 5.6 Event overview
 
 - "事件總覽…" (Event overview…) in the menu opens it beside the calendar, 340 × 420, resizable (at least 240 × 160). An ordinary window: other windows can cover it, and choosing the menu item again brings it to the front. Esc closes it.
-- Two sections, each shown only when it has events:
+- Three sections, each shown only when it has events:
+  - "每月循環" (every month): by day, as "31 日" (the 31st) or "30 日–1 日";
   - "每年循環" (every year): January to December, as "03/05" or "12/24–12/31";
   - "一般事件" (other events): by end date, latest first, as "2026/12/22", "2026/12/24–12/31" or "2026/12/30–2027/01/02". On the same end date: all-day events, then the later time first.
 - Each row has the date, the title and a trash can. Clicking the row opens the event in the editor, beside the overview. The trash can asks first ("確定刪除？", Really delete?) and deletes on a second click within 3 seconds.
@@ -440,6 +461,14 @@ On quit:
   - Mac: the system font (PingFang)
   - Windows: Microsoft JhengHei UI / Segoe UI
 - **Notes**: light paper colors; opacity likewise applies only to the background.
+
+### 5.8 Export and import (phase 10)
+
+- "匯出與匯入…" (Export and import…) in the menu opens it beside the calendar: 340 × 380, not resizable, light, an ordinary window like the overview. Esc closes it.
+- First page: "匯出資料…" (Export…), "選擇檔案…" (Choose a file…), and, when the last import can be undone, "復原上次匯入" (Undo the last import) with the time of that import.
+- Export: the password twice, with a warning that a forgotten one can't be recovered; then the system's save dialog, with the name `deskpebble-YYYYMMDD.dpbackup`. Going back from the dialog keeps the page.
+- Import: the password; then what the file holds, with "合併" (Merge) and "取代全部" (Replace everything). After a wrong password the field is selected, ready to type over.
+- Replacing and undoing take two clicks within 3 seconds. Problems are shown in red on the page; success shows the toast: 「已匯出」 (Exported), 「已匯入」 (Imported) or 「已復原」 (Undone).
 
 ---
 
@@ -788,16 +817,53 @@ The lunar dates must come from this table, not from the system's or a library's 
 
 **Done when**: the tests pass, the memory targets still hold, and you confirm it in the real app.
 
+### Phase 10: export and import, monthly events (2026-12-30)
+
+You asked for backup and restore, and for a way to move data to another device. The AI wrote and reviewed the plan first; at your request that plan is not in this repo. This section describes what was built.
+
+**The file** (`.dpbackup`)
+
+| Bytes | Content |
+|---|---|
+| 0–3 | `DPB1` |
+| 4 | Format: 1 |
+| 5 | Key derivation: 1 = PBKDF2-HMAC-SHA256, 256-bit key |
+| 6–9 | Rounds, big-endian: 600,000 when writing; 600,000 to 5,000,000 are accepted |
+| 10–25 | Salt, random |
+| 26–37 | Nonce, random |
+| 38– | AES-256-GCM ciphertext with its 16-byte tag; the 38 bytes before it are the additional authenticated data |
+
+- Password: Unicode NFC, then UTF-8, so the same password typed on another keyboard gives the same key. 12 to 256 characters.
+- Content: `{"events": …, "notes": …, "settings": …}`, each the complete content of its data file (3.5) with its own `schemaVersion`; older versions are upgraded.
+- At most 20 MB. An export is opened again before it is written, and read again after.
+
+**Checks.** A file from outside is not trusted. Before anything changes, every field is checked: ids (letters and digits only, since they become part of window names, and unique), real dates and times, lengths, known categories, colors and kinds of repeating, at most 10,000 events and 1,000 notes. One odd value refuses the whole file. A wrong password and a damaged file give the same message; a file from a newer version says to update DeskPebble. An export passes the same checks, and names the item that would be refused.
+
+**Importing**
+- Merge: an event or note with an unknown `id` is added; with a known one, the later `updatedAt` wins, and on a tie nothing changes. The settings stay. The page first says how many would be added and updated; with nothing to do, the button is off.
+- Replace everything: events, notes, the opacities and the holiday switches. Two clicks.
+- Notes that are here already keep their window's place. New ones go where the file says if a screen has that place, else beside the calendar.
+- The notes are told to save first, as on quitting. With the event editor open, the import is refused, so that no text is lost. Hidden windows are shown again.
+- `before-import.json` is written before the change; without it, no import.
+
+**Monthly events**
+- Start and end each move to the same day of the month, or to its last day, always counted from the original dates.
+- One showing must end before the next one starts, on every calendar: in the same month, or in the next one on a day before the start day and before the 28th. Otherwise: 「每月循環的事件，長度不能超過一個月」 (a monthly event can't be longer than a month).
+
+**How**: `src-tauri/src/transfer/` (new), `Store::save_all`, `AppState::change_everything`, the window `transfer`. New crates: `aes-gcm`, `pbkdf2`, `sha2`, `getrandom`.
+
+**Done when**: the tests pass, the memory targets still hold, and you confirm it in the real app. Results: appendix P.
+
 ### Later (v2 candidates)
-Monthly and weekly recurring events, reminders at a set time, .ics import and export.
+Weekly recurring events, reminders at a set time, .ics import and export, check boxes in notes.
 
 ---
 
 ## 8. Testing
 
 - **Automated tests**
-  - Rust: `cargo test`, covering store (atomic writes, `.bak` recovery, version upgrades), model validation, the days an event shows on, window positions, and the public holidays (rules, reading and refusing files, when to update).
-  - Frontend: Node's built-in test runner (`npm test`, no extra packages), covering `markdown.ts` (round trips), `dates.ts` (month grid, week numbers), categories and holiday marks.
+  - Rust: `cargo test`, covering store (atomic writes, `.bak` recovery, version upgrades), model validation, the days an event shows on, window positions, the public holidays (rules, reading and refusing files, when to update), and export and import (the encrypted file, checks, merging, undo, failed writes).
+  - Frontend: Node's built-in test runner (`npm test`, no extra packages), covering `markdown.ts` (round trips), `dates.ts` (month grid, week numbers), categories, holiday marks, and the texts of export and import.
 - **Manual tests**: desktop-layer behavior can only be checked by hand, so the checklists in the appendices are ticked off item by item.
 - **Resource measurements**: the measuring script runs at the end of every phase, and the numbers are recorded.
 
@@ -873,6 +939,8 @@ Monthly and weekly recurring events, reminders at a set time, .ics import and ex
 - [ ] "事件總覽…" (Event overview…) opens from both menus; changing and deleting from it; choosing it again brings the window to the front
 - [ ] "About" is above "開機時啟動" (Start at login) in the notification area icon's menu, not in the calendar's; the dialog shows DeskPebble's own icon, its name, the version and the day of the build
 - [ ] Adding, changing and deleting an event (in the editor and in the overview) shows 「已新增事件」, 「已儲存變更」 or 「已刪除事件」 in the middle of that window, above it; gone after about 1.5 s; the editor keeps the keyboard; clicks go through it
+- [ ] Monthly events: "每月" (every month) and "每年" (every year) appear when "循環事件" is ticked; one on the 31st shows on 30 April
+- [ ] "匯出與匯入…" in both menus: export (the save dialog, the toast), import the file again (merge, replace, wrong password), undo; a file made on the Mac opens too
 - [ ] Public holidays: the red and blue lines and the red numbers; the names in the popup; "國定假日" (Public holidays) in both menus switches each country; "立即更新" (Update now) shows a toast, without a console window appearing, and with the network off a dialog that names both countries
 
 **All-day use and resources**
@@ -1313,3 +1381,35 @@ Documents: this plan's status, command table, data files, menu and checklists br
 - macOS: rest the mouse on a date with an event or a holiday: the popup opens beside it, as before.
 - With two screens (either system): the popup and the toast open on the calendar's screen, also with the calendar at the very bottom; after a restart every window is where it was.
 - Windows: appendix B, above all the taskbar and Alt+Tab after locking, unlocking, "隱藏全部" (Hide all) and "顯示全部" (Show all).
+
+## Appendix P: phase 10 results (2026-12-30)
+
+### Automatic checks
+- 113 Rust tests (30 new) and 52 frontend tests (6 new) pass; the TypeScript check and clippy have nothing to say. The Windows code was type-checked on the Mac without errors or warnings (not built, not run).
+- The encrypted file: a file made with other tools (Python for the key, Node for AES) opens; a change of any single byte, any shorter length, too few or too many rounds, and a wrong password are all refused.
+- An independent implementation of the same format wrote a file, DeskPebble merged it and exported the result, and the other side read that back: every event and note the same.
+- Failed writes: with one of the three files impossible to write, nothing changes, in memory or on disk, and the earlier undo stays.
+
+### In the real app (test copies with their own data folder, by the AI)
+- Export: too short a password, going back from the save dialog, saving, the toast.
+- Import: a wrong password, the summary (5 events and 2 notes to add, 1 event to update: right), merging, the overview and the calendar afterwards, new notes beside the calendar.
+- Undo after a restart: events, notes and settings as before the import; the added notes' windows closed.
+- Replacing was tried in a throwaway copy that calls the same Rust code by itself, since the AI's tool cannot type into a password field of the window in front: refused with the event editor open; with everything hidden, the windows came back; the opacities and the holiday switch changed, the calendar's place did not; an open note showed its new text and color at once, and its old ones after the undo.
+- Monthly events: "每月" (every month) and "每年" (every year) in the editor; one on 31 December shows on 28 February.
+- A list in a note, edited in the app: the marks were saved unchanged.
+- Changed after seeing it: the window is higher (380), so nothing scrolls; after an import the focus stays on this window; a wrong password is selected, ready to type over.
+- Memory: calendar and 5 notes, idle: 104.4 MB for all processes, CPU 0.02%. The build of phase 9 on the same day, same notes: 101.7 MB; the difference is in the system's graphics process.
+
+### Tried by you (2026-12-30, macOS)
+You used the test copy with its own data folder and reported no problems. The files it left show an export, "取代全部" (Replace everything) and the undo, which brought the events back.
+
+### Still open
+Not visible in those files, so not counted as confirmed:
+- Merging, and importing a file made on another device.
+- Monthly events.
+- After a wrong password, the field is selected, ready to type over (changed late; not seen working by the AI).
+- After an import with other opacities or holiday switches: the check marks in the menu.
+
+Not tried by anyone:
+- A file exported here, opened on a real other device (so far only by a program that reads the same format).
+- Windows: appendix B.

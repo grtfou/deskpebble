@@ -15,6 +15,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Reads the governments' holiday files (Big5, Shift_JIS).
 encoding_rs = "0.8"
+# The encrypted export file (src/transfer/sealed.rs).
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+pbkdf2 = "0.13"
+sha2 = "0.11"
+getrandom = "0.4"
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
@@ -30,6 +35,10 @@ objc2-foundation = "0.3"
 # Same versions as Tauri's, so window handles and WebView2 types match.
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 webview2-com = "0.39"
+
+# A password's key takes 600,000 rounds: 6 s in a debug build without this.
+[profile.dev.package.sha2]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

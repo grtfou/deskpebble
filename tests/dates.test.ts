@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, byDay, fullRange, monthGrid, shortRange, spanText, weekOfYear } from "../src/shared/dates.ts";
+import {
+  addDays,
+  byDay,
+  fullRange,
+  localTime,
+  monthGrid,
+  monthlyRange,
+  shortRange,
+  spanText,
+  weekOfYear,
+} from "../src/shared/dates.ts";
 
 const day = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
@@ -83,4 +93,17 @@ test("date ranges as text", () => {
   assert.equal(spanText({ ...e, end: "2026-12-31" }), "12/24–12/31");
   assert.equal(spanText({ ...e, repeat: "yearly" }), "每年");
   assert.equal(spanText({ ...e, end: "2026-12-31", repeat: "yearly" }), "12/24–12/31 · 每年");
+});
+
+test("a monthly event: its day of the month, without a month", () => {
+  assert.equal(monthlyRange("2027-01-31", null), "31 日");
+  assert.equal(monthlyRange("2027-01-05", "2027-01-05"), "5 日");
+  assert.equal(monthlyRange("2027-01-30", "2027-02-01"), "30 日–1 日");
+  const e = { date: "2027-01-30", endDate: "2027-02-01", repeat: "monthly" };
+  assert.match(spanText(e as Parameters<typeof spanText>[0]), /每月$/);
+});
+
+test("a time in UTC is shown in this computer's time", () => {
+  const t = new Date(2026, 11, 30, 4, 5, 6);
+  assert.equal(localTime(t.toISOString().replace(".000", "")), "2026/12/30 04:05");
 });

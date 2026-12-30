@@ -1,5 +1,4 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -140,6 +139,7 @@ fn build_menu(app: &AppHandle, with_about: bool) -> tauri::Result<(Menu<Wry>, Tr
             &PredefinedMenuItem::separator(app)?,
         ],
     )?;
+    menu.append(&MenuItem::with_id(app, "tray:transfer", "匯出與匯入…", true, None::<&str>)?)?;
     if with_about {
         menu.append(&MenuItem::with_id(app, "tray:about", "About", true, None::<&str>)?)?;
     }
@@ -212,6 +212,14 @@ pub fn on_menu_event(app: &AppHandle, id: &str) {
                 }
             });
         }
+        "tray:transfer" => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                if let Err(err) = popups::open_transfer(&app) {
+                    log_error!("cannot open export and import: {err}");
+                }
+            });
+        }
         "tray:lock" => {
             let locked = app.state::<AppState>().settings.lock().unwrap().locked;
             window_manager::set_locked(app, !locked);
@@ -255,6 +263,11 @@ fn switch_holidays(app: &AppHandle, change: impl FnOnce(&mut HolidaySettings)) {
         change(&mut settings.holidays);
         settings.holidays
     });
+    show_holidays(app, show);
+}
+
+/// Shows the holidays of the countries that the settings have switched on.
+pub fn show_holidays(app: &AppHandle, show: HolidaySettings) {
     if let Some(menu) = app.try_state::<TrayMenu>() {
         let _ = menu.holidays.taiwan.set_checked(show.taiwan);
         let _ = menu.holidays.japan.set_checked(show.japan);
@@ -315,14 +328,12 @@ fn percent(opacity: f64) -> u32 {
     (opacity * 100.0).round() as u32
 }
 
-/// Asks the notes to save what was typed in the last half second, gives
-/// them up to 0.3 s, then quits.
+/// Lets the notes save, then quits.
 pub fn quit(app: &AppHandle) {
     window_manager::set_quitting();
-    let _ = app.emit("flush", ());
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
+        window_manager::flush_notes(&app);
         app.exit(0);
     });
 }

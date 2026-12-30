@@ -20,17 +20,18 @@ DeskPebble 是什麼、在這個專案工作的規則，以及程式的架構。
 - 日曆：單月，週日為一週的第一天，左側顯示週數（包含 1 月 1 日的那一週是第 1 週），今天標亮，可切換上一月、下一月，點標題回到本月。固定一套深色外觀，透明度可調。
 - 事件：標題（必填）、時間（選填）、備註（選填）、類別（選填）；一天可以有多筆。
 - 類別：11 個固定類別（重要、假日、旅行、遊玩、派對、醫療、商務、工作、待辦、購物、個人），各自是一個類別顏色的圓形徽章配白色圖案（自己畫的內嵌 SVG）。月曆保留日期數字，把當天第一個類別（依上面的順序）的徽章放在格子右上角，當天還有其他類別時，徽章下方加「+」；事件都沒有類別的日期維持圓點。浮窗和事件編輯視窗在每個事件前面顯示徽章。
-- 連續事件和循環事件；一個事件可以同時是兩者。各只存一筆，每一天都顯示，修改和刪除一律整筆。循環事件從第一年起顯示；設在 2 月 29 日的，其他年份顯示在 2 月 28 日。
-- 事件總覽，從選單開啟：列出每個事件的日期和標題；點事件可以修改，點垃圾桶（要點兩下）可以刪除；不能新增。循環事件獨立一區放最上面（1 月到 12 月），其他事件在下面，依到期日由晚到早。
+- 連續事件和循環事件（每月或每年）；一個事件可以同時是兩者。各只存一筆，每一天都顯示，修改和刪除一律整筆。循環事件從第一天起顯示；那個月沒有這一天時（31 日，或 2 月 29 日），顯示在該月最後一天。
+- 事件總覽，從選單開啟：列出每個事件的日期和標題；點事件可以修改，點垃圾桶（要點兩下）可以刪除；不能新增。每月循環的事件獨立一區放最上面（依日期），接著是每年循環的（1 月到 12 月），其他事件在下面，依到期日由晚到早。
 - Hover 浮窗：自己做的視窗，不用系統內建的提示；約 0.3 秒後出現。
-- 成功提示框：新增、修改、刪除事件後，在動作所在視窗（編輯視窗或事件總覽）的正中央，以深色圓角框顯示打勾和「已新增事件」、「已儲存變更」或「已刪除事件」；約 1.2 秒後花 0.3 秒淡出；點擊會穿過它。它用 hover 浮窗的視窗。
+- 成功提示框：新增、修改、刪除事件後，在動作所在視窗（編輯視窗或事件總覽；匯出、匯入和復原之後也會出現）的正中央，以深色圓角框顯示打勾和「已新增事件」、「已儲存變更」或「已刪除事件」；約 1.2 秒後花 0.3 秒淡出；點擊會穿過它。它用 hover 浮窗的視窗。
 - 事件編輯視窗有還沒儲存的文字時：關閉、換到另一天或另一個事件之前，先在底部用一列詢問（儲存、放棄、繼續編輯）。
 - 便條：可以開很多張，一張一個視窗；新便條出現在日曆旁邊（右邊，放不下改左邊、下面、上面；那裡已經有便條就錯開 30 px；一定在日曆所在的螢幕上）；沒有標題欄位（要標題就用粗體）；8 種紙色；粗體和連結（只接受 `http`、`https`、`mailto`）；貼上一律變成純文字；自動存檔，存不了的時候（超過 100,000 字，或檔案寫不進去）底部顯示一行紅字；刪除前會先詢問。
 - 共通：鎖定位置；日曆和便條的背景透明度分開設定；系統匣選單（macOS 選單列、Windows 通知區），在日曆上按右鍵也會出現；開機時啟動；「About」（DeskPebble 的圖示、名稱、版本號碼、編譯日期；只在系統匣圖示的選單裡）。沒有設定視窗。
+- 匯出與匯入（docs/implementation-plan.md 第 10 階段），從選單開啟：所有資料存成一個加密檔案（`.dpbackup`，密碼至少 12 個字），當備份或拿到另一台裝置。匯入可以合併（補上這裡沒有的；兩邊都有的，保留最後修改的）或取代全部，上次匯入可以復原一次。
 - 台灣和日本的國定假日（docs/implementation-plan.md 第 9 階段）：只標有放假的日子，日期數字下面一條紅線（台灣）或藍線（日本），台灣的數字也變紅；名稱在 hover 浮窗；還沒公告的年份照規則推算，到 2050 年；選單裡的「國定假日」有兩國各自的開關和「立即更新」；更新失敗時，用系統對話框說明原因。
 
 第一版不做：農曆、深淺色主題、同步、便條的斜體／底線／清單。
-第二版候選：每月和每週的循環事件、到時間提醒、`.ics` 匯入匯出。
+第二版候選：每週的循環事件、到時間提醒、`.ics` 匯入匯出、便條的勾選框（匯入的清單照原樣顯示成文字 `- [ ] `）。
 
 ## 規則
 
@@ -68,21 +69,23 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 | `tooltip`（hover 浮窗、成功提示框） | 第一次 hover 或提示框時建立，之後隱藏、重複使用 |
 | `editor`（事件編輯視窗） | 點日期時建立，關閉就銷毀 |
 | `overview`（事件總覽） | 從選單開啟時建立，關閉就銷毀 |
+| `transfer`（匯出與匯入） | 從選單開啟時建立，關閉就銷毀 |
 
 日曆或便條視窗如果意外被關掉（不是刪除、也不是結束程式），約 2 秒後會自動重建。啟動之後，一次只建立一個視窗（`window_manager::building`，絕不在主執行緒上鎖）。
 
-**資料流。** 資料只有 Rust 端的那一份（`state.rs`）。網頁透過 Tauri command 讀寫（`src/shared/api.ts` → `commands.rs`），不直接碰檔案。資料改變後，Rust 發出事件，讓相關的視窗重畫。使用者輸入的內容（事件、便條文字）經過 `AppState::try_update`：檔案寫不進去時，會復原這次修改，並把錯誤告訴網頁。
+**資料流。** 資料只有 Rust 端的那一份（`state.rs`）。網頁透過 Tauri command 讀寫（`src/shared/api.ts` → `commands.rs`），不直接碰檔案。資料改變後，Rust 發出事件，讓相關的視窗重畫。使用者輸入的內容（事件、便條文字）經過 `AppState::try_update`：檔案寫不進去時，會復原這次修改，並把錯誤告訴網頁。匯入會一次更換事件、便條和設定（`AppState::change_everything`，只有這裡會同時鎖住它們之中的多個）。
 
-**資料檔。** 放在 App 的資料夾（macOS `~/Library/Application Support/com.deskpebble.desktop/`，Windows `%APPDATA%\com.deskpebble.desktop\`）：`events.json`、`notes.json`、`settings.json`、`holidays.json`（從政府網站抓來的國定假日；沒有這個檔案時用內建的資料），每個都有 `schemaVersion` 和版本升級的轉換。
+**資料檔。** 放在 App 的資料夾（macOS `~/Library/Application Support/com.deskpebble.desktop/`，Windows `%APPDATA%\com.deskpebble.desktop\`）：`events.json`、`notes.json`、`settings.json`、`holidays.json`（從政府網站抓來的國定假日；沒有這個檔案時用內建的資料），每個都有 `schemaVersion` 和版本升級的轉換；另外有 `before-import.json`（上次匯入之前的資料，復原後就刪除）。
 - 寫檔時先寫進 `*.tmp`，寫到磁碟後再改名蓋過原檔（Windows 上改名失敗會重試，最多 0.2 秒）。
 - 每次啟動後第一次寫檔前，先把原檔複製成 `*.bak`。讀不了的檔案改名成 `*.broken-<時間>` 保留，改用 `.bak`。
 - 位置：`x`、`y` 是實體像素；`width`、`height` 是邏輯像素。日期是本地日期字串，不做時區換算。移動視窗一律用 `desktop::move_window`，要給它目的地螢幕的縮放比例：macOS 用的是邏輯像素。
-- `events.json` 是第 3 版：第 2 版加入 `category`（類別代號，或 `null`），第 3 版加入 `endDate`（最後一天，或 `null`）和 `repeat`（`"yearly"`，或 `null`）；`date` 是第一天。讀到較舊的檔案時會先升級。舊版 DeskPebble 不接受較新的檔案（會把它另存成 `*.broken-<時間>`，改用 `.bak`）。
+- `events.json` 是第 4 版：第 2 版加入 `category`（類別代號，或 `null`），第 3 版加入 `endDate`（最後一天，或 `null`）和 `repeat`（`"yearly"`，或 `null`），第 4 版加入 `repeat: "monthly"` 和 `notify`；`date` 是第一天。`notes.json` 是第 2 版，加入 `hideFromWidget`。`notify` 和 `hideFromWidget` 是為了匯出檔案而保留的，DeskPebble 自己不使用。讀到較舊的檔案時會先升級。舊版 DeskPebble 不接受較新的檔案（會把它另存成 `*.broken-<時間>`，改用 `.bak`）。
 - 事件顯示在哪些天，只由 `occurrences.rs` 計算；月曆、編輯視窗的列表和浮窗都問它。
 - 哪些天是國定假日，只由 `holidays/` 決定：每一國的每一年，先用抓來的資料，沒有就用編進程式的官方檔案（2026、2027 年，`holidays/data/`），再沒有就照法律的規則推算（`rules.rs`，到 2050 年）。假日不會寫進 `events.json`。
+- 匯入接受什麼內容，只由 `transfer/snapshot.rs` 決定：外來的檔案不可信任，所以每個欄位都檢查。匯出也通過同樣的檢查，才不會做出無法匯入的檔案。匯入絕不改變位置、鎖定和日曆大小。
 - 視窗的標題列如果不在任何螢幕上（例如外接螢幕拔掉了），啟動時和按「顯示全部」時會移回主螢幕。
 
-**便條格式。** Markdown 的一部分：`**粗體**`、`[文字](網址)`、單獨的網址顯示成連結、換行，跳脫字元 `\*`、`\[`、`\]`、`\\`，以及 `https\://…`，代表不是連結的網址（用過「移除連結」；編輯區裡是 `<span data-plain-url>`）。編輯區是 `contenteditable`；`src/shared/markdown.ts` 把 DOM 整理成「一行行的文字片段」，所以 WebKit（macOS）和 Chromium（Windows）存出來的內容一樣。
+**便條格式。** Markdown 的一部分：`**粗體**`、`[文字](網址)`、單獨的網址顯示成連結、換行，跳脫字元 `\*`、`\[`、`\]`、`\\`，以及 `https\://…`，代表不是連結的網址（用過「移除連結」；編輯區裡是 `<span data-plain-url>`）。行首的清單記號（`- [ ] `、`- [x] `、`- `，以及代表「不是清單」的 `\- `）照原樣顯示和儲存：不加跳脫字元，也不會變粗體。編輯區是 `contenteditable`；`src/shared/markdown.ts` 把 DOM 整理成「一行行的文字片段」，所以 WebKit（macOS）和 Chromium（Windows）存出來的內容一樣。
 
 **桌面層**（`src-tauri/src/desktop/`）
 - macOS（`macos.rs`）：Accessory 類型的 App（不出現在 Dock 和 Cmd+Tab）；視窗層級在桌面圖示的上一層；每個桌面空間都顯示，Mission Control 不會把它推開。沒有在組字時，滑鼠事件不經過輸入法（修正了使用 1000 Hz 滑鼠和第三方輸入法時，選取文字延遲好幾秒的問題）。另外加了一個滑鼠追蹤區域，讓程式在背景時 hover 也有效。透明視窗需要開啟 `macOSPrivateApi`。程式有自己的選單（`tray::app_menu`），不會顯示，但提供視窗的快捷鍵（⌘Q 和選單列的「結束」一樣、⌘W、編輯用的按鍵）。
@@ -93,7 +96,7 @@ Tauri 2（Rust）＋ TypeScript ＋ Vite。前端不用框架，因為每個視�
 **程式碼結構**
 
 ```
-src/                前端，一個視窗一個資料夾：calendar/ note/ editor/ overview/ tooltip/
+src/                前端，一個視窗一個資料夾：calendar/ note/ editor/ overview/ transfer/ tooltip/
 src/shared/         api.ts（command）、dates.ts（月曆格、週數、日期範圍）、
                     markdown.ts（便條格式）、frame.ts（拖曳、調整大小、鎖定的介面）、
                     categories.ts（事件類別：名稱、顏色、SVG 徽章）、
@@ -104,9 +107,12 @@ src-tauri/src/      main.rs（啟動、外掛）、model.rs（資料結構、輸
                     holidays/（國定假日：mod.rs 決定哪些天、什麼時候更新；
                     rules.rs 法律規則、2026～2050 年的表格；source.rs 抓取和檢查；
                     data/ 官方檔案，data/test/ 只給測試用）、
+                    transfer/（匯出與匯入：mod.rs 流程和復原；
+                    sealed.rs 加密檔案；snapshot.rs 內容、檢查、合併）、
                     state.rs（記憶體中的資料）、store.rs（JSON 檔）、commands.rs、
                     window_manager.rs（日曆和便條視窗、位置、鎖定）、
-                    popups.rs（事件編輯視窗、事件總覽、hover 浮窗和提示框）、tray.rs、
+                    popups.rs（事件編輯視窗、事件總覽、匯出與匯入、hover 浮窗和提示框）、
+                    tray.rs、
                     applog.rs（紀錄檔）、stall.rs（記下建立視窗時卡在哪一步）、
                     desktop/（mod.rs、macos.rs、win.rs）
 src-tauri/windows/  hooks.nsh：Windows 安裝程式的額外步驟
@@ -119,7 +125,7 @@ docs/               計畫書、Windows 編譯步驟、入門教學
 .gitattributes      讓 git 原封不動保存政府公布的假日檔案
 ```
 
-release 版一發生 panic 就會整個結束（`panic = "abort"`），所以讀取抓來的檔案的程式碼要回傳錯誤，絕不能 panic。
+release 版一發生 panic 就會整個結束（`panic = "abort"`），所以讀取抓來或匯入的檔案的程式碼要回傳錯誤，絕不能 panic。
 
 外掛：single-instance、autostart、opener、dialog，加上 Tauri 內建的系統匣圖示。視窗位置存在我們自己的資料檔，不用 window-state 外掛。
 

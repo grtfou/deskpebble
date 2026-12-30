@@ -228,3 +228,31 @@ test("the link box accepts addresses without a scheme", async () => {
   assert.equal(linkFromInput("has space.com"), null);
   assert.equal(linkFromInput(""), null);
 });
+
+test("list marks at the start of a line stay as they are", () => {
+  for (const md of [
+    "- [ ] 牛奶",
+    "- [x] 蛋",
+    "- 麵包",
+    "\\- 不是清單",
+    "- ",
+    "- [x] ",
+    "- [ ] **重要** 的事",
+    "- [x] [店](https://shop.example/a) 買的",
+    "- https://shop.example/a",
+    "**買菜**\n- [ ] 牛奶\n- [x] 蛋\n\n- 麵包\n文字",
+  ]) {
+    assert.equal(throughEditor(md), md);
+    assert.equal(throughEditor(throughEditor(md)), md);
+  }
+});
+
+test("a list mark is never bold, and is one only at the start of a line", () => {
+  const save = (...kids: (Fake | string)[]) => toMarkdown(root(el("div", {}, ...kids)) as unknown as HTMLElement);
+  assert.equal(save(el("b", {}, "- [x] 蛋")), "- [x] **蛋**");
+  assert.equal(save(el("b", {}, "- ["), "x] 蛋"), "- [x] 蛋");
+  assert.equal(save(el("b", {}, "- 麵"), "包"), "- **麵**包");
+  assert.equal(save("買 - [x] 蛋"), "買 - \\[x\\] 蛋");
+  assert.equal(save("-[x] 蛋"), "-\\[x\\] 蛋");
+  assert.equal(save("- [y] 蛋"), "- \\[y\\] 蛋");
+});

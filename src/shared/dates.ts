@@ -101,11 +101,26 @@ export function fullRange(start: string, end: string | null): string {
   return `${full(start)}–${start.slice(0, 4) === end.slice(0, 4) ? full(end).slice(5) : full(end)}`;
 }
 
+/** "31 日", or "30 日–1 日" for several days: a monthly event, in no month of
+ *  its own. */
+export function monthlyRange(start: string, end: string | null): string {
+  const day = (iso: string) => `${Number(iso.slice(8))} 日`;
+  return end && end !== start ? `${day(start)}–${day(end)}` : day(start);
+}
+
 /** What sets an event apart from a plain one-day event: "12/24–12/31",
- *  "每年" (every year), both, or "". */
+ *  "每月" (every month) or "每年" (every year), both, or "". */
 export function spanText(e: { start: string; end: string; repeat: string | null }): string {
   const parts = [];
   if (e.start !== e.end) parts.push(shortRange(e.start, e.end));
+  if (e.repeat === "monthly") parts.push("每月");
   if (e.repeat === "yearly") parts.push("每年");
   return parts.join(" · ");
+}
+
+/** "2026/12/30 14:05", in this computer's time, of a time in UTC. */
+export function localTime(utc: string): string {
+  const t = new Date(utc);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}/${t.getMonth() + 1}/${t.getDate()} ${two(t.getHours())}:${two(t.getMinutes())}`;
 }
